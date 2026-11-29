@@ -1,6 +1,6 @@
 {
-  "lastUpdated": "2026-11-22T16:18:42.812Z",
-  "totalProfessors": 3283,
+  "lastUpdated": "2026-11-29T17:03:55.719Z",
+  "totalProfessors": 3282,
   "ratingsFound": 1438,
   "foundPercentage": 44,
   "ratings": {
@@ -4184,8 +4184,8 @@
     "Gael García Aguilera": null,
     "Gala Artemisa Viurcos Martínez": {
       "name": "Gala Artemisa Viurcos Martínez",
-      "rating": 8.5,
-      "commentCount": 4,
+      "rating": 7.8,
+      "commentCount": 5,
       "id": "157378",
       "url": "https://www.misprofesores.com/profesores/Gala-Viurcos-Martinez_157378"
     },
@@ -5332,8 +5332,8 @@
     "Jesús Aguirre Linares": null,
     "Jesús Alberto León Flores": {
       "name": "Jesús Alberto León Flores",
-      "rating": 10,
-      "commentCount": 8,
+      "rating": 9.7,
+      "commentCount": 9,
       "id": "150166",
       "url": "https://www.misprofesores.com/profesores/Jesus-Leon-Flores_150166"
     },
@@ -5674,7 +5674,7 @@
     "Jorge Luis Reyes García": {
       "name": "Jorge Luis Reyes García",
       "rating": 8.2,
-      "commentCount": 172,
+      "commentCount": 173,
       "id": "60274",
       "url": "https://www.misprofesores.com/profesores/Jorge-Reyes-Garcia_60274"
     },
@@ -6552,8 +6552,8 @@
     },
     "Juan Morales Rodríguez": {
       "name": "Juan Morales Jr Rodríguez",
-      "rating": 6.5,
-      "commentCount": 45,
+      "rating": 6.4,
+      "commentCount": 46,
       "id": "42814",
       "url": "https://www.misprofesores.com/profesores/Juan-Morales-Rodriguez_42814"
     },
@@ -8837,7 +8837,6 @@
       "id": "134766",
       "url": "https://www.misprofesores.com/profesores/Miguel-Perez-Leon_134766"
     },
-    "Miguel Angel Salas Chio": null,
     "Miguel Angel Sánchez Alcántara": {
       "name": "Miguel Ángel Sánchez Alcantara",
       "rating": 9,
@@ -10404,7 +10403,7 @@
     "Rocío Leonel Gómez": {
       "name": "Rocío Leonel Gómez",
       "rating": 8.4,
-      "commentCount": 20,
+      "commentCount": 21,
       "id": "42387",
       "url": "https://www.misprofesores.com/profesores/Rocio-Leonel-Gomez_42387"
     },
@@ -10561,8 +10560,8 @@
     },
     "Rosa María Méndez Vargas": {
       "name": "Rosa María Méndez Vargas",
-      "rating": 7.3,
-      "commentCount": 52,
+      "rating": 7.4,
+      "commentCount": 53,
       "id": "41712",
       "url": "https://www.misprofesores.com/profesores/Rosa-Mendez-Vargas_41712"
     },
@@ -11917,12 +11916,12 @@
     "Óscar Romero Báez": null
   },
   "statistics": {
-    "processed": 3283,
+    "processed": 3282,
     "found": 1438,
-    "notFound": 1845,
-    "foundWithFallback": 64,
-    "foundWithMainTemplate": 1374,
-    "keptExisting": 1430,
-    "upgraded": 8
+    "notFound": 1844,
+    "foundWithFallback": 65,
+    "foundWithMainTemplate": 1373,
+    "keptExisting": 1432,
+    "upgraded": 6
   }
 }
