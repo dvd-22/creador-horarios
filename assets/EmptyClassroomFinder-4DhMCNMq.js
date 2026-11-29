@@ -1,4 +1,4 @@
-import{_ as S}from"./actuaria-CkcgQg-6.js";import{_ as M}from"./biologia-1997-DXKS6aVc.js";import{_ as k}from"./biologia-2025-BZw2dqi0.js";import{_ as O}from"./ciencias-computacion-2Op-stnJ.js";import{_ as C}from"./fisica-biomedica-S8SXiHRn.js";import{_ as E}from"./fisica-BBY6szf0.js";import{_ as z}from"./matematicas-aplicadas-961ryZSU.js";import{_ as $}from"./matematicas-CYh9M1CR.js";import{c as N,r as u,j as e,F as P}from"./main-B25rHXGE.js";/**
+import{_ as S}from"./actuaria-C127lMCS.js";import{_ as M}from"./biologia-1997-DXKS6aVc.js";import{_ as k}from"./biologia-2025-BZw2dqi0.js";import{_ as O}from"./ciencias-computacion-2Op-stnJ.js";import{_ as C}from"./fisica-biomedica-S8SXiHRn.js";import{_ as E}from"./fisica-BEeFHe3H.js";import{_ as z}from"./matematicas-aplicadas-Dw6daw4T.js";import{_ as $}from"./matematicas-Binr3l7m.js";import{c as N,r as u,j as e,F as P}from"./main-U9rOae0y.js";/**
  * @license lucide-react v0.469.0 - ISC
  *
  * This source code is licensed under the ISC license.
