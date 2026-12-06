@@ -11969,6 +11969,108 @@
         "modalidad": "Presencial",
         "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378136"
       },
+      "4401": {
+        "grupo": "4401",
+        "profesor": {
+          "nombre": "Israel Ramos García",
+          "horarios": [
+            {
+              "horario": "17:00 a 18:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Adriana Alfaro Rosado",
+            "horario": "17:00 a 18:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": "Taller de Demografía"
+          }
+        ],
+        "nota": null,
+        "salon": "Taller de Demografía",
+        "modalidad": "Mixta",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378201"
+      },
+      "4402": {
+        "grupo": "4402",
+        "profesor": {
+          "nombre": "Rosa María Couvert Rojas",
+          "horarios": [
+            {
+              "horario": "08:00 a 09:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Marco Antonio Jiménez Serrano",
+            "horario": "08:00 a 09:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          }
+        ],
+        "nota": null,
+        "salon": null,
+        "modalidad": "Virtual",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378203"
+      },
+      "4404": {
+        "grupo": "4404",
+        "profesor": {
+          "nombre": "Luis Miguel Rojas Pérez",
+          "horarios": [
+            {
+              "horario": "08:00 a 09:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Marco Antonio Oliveros Hérnandez",
+            "horario": "08:00 a 09:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          },
+          {
+            "nombre": "Ariadna Amayrani Ferrari Pardiño",
+            "horario": "08:00 a 09:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          }
+        ],
+        "nota": null,
+        "salon": null,
+        "modalidad": "Virtual",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378212"
+      },
       "9348": {
         "grupo": "9348",
         "profesor": {
@@ -12163,6 +12265,166 @@
         "salon": "O215",
         "modalidad": "Presencial",
         "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378144"
+      },
+      "9358": {
+        "grupo": "9358",
+        "profesor": {
+          "nombre": "Evelina Hernández Hernández",
+          "horarios": [
+            {
+              "horario": "20:00 a 21:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Fernando Sánchez Castillo",
+            "horario": "20:00 a 21:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          },
+          {
+            "nombre": "Viviana Estefanía Vega Arriaga",
+            "horario": "20:00 a 21:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          }
+        ],
+        "nota": null,
+        "salon": null,
+        "modalidad": "Virtual",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378207"
+      },
+      "9359": {
+        "grupo": "9359",
+        "profesor": {
+          "nombre": "Nancy Pérez Cano",
+          "horarios": [
+            {
+              "horario": "17:00 a 18:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Nicole Lissette González Vázquez",
+            "horario": "17:00 a 18:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": "O215"
+          },
+          {
+            "nombre": "Rodrigo Arellano García",
+            "horario": "17:00 a 18:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          }
+        ],
+        "nota": null,
+        "salon": "O215",
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378208"
+      },
+      "9360": {
+        "grupo": "9360",
+        "profesor": {
+          "nombre": "Fructuoso Matias García",
+          "horarios": [
+            {
+              "horario": "10:00 a 11:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Nelson Arturo Izazaga Jijón",
+            "horario": "10:00 a 11:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": "Aula Magna P"
+          },
+          {
+            "nombre": "Mario Gustavo Rodríguez Naranjo",
+            "horario": "10:00 a 11:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          },
+          {
+            "nombre": "Javier García Ramírez",
+            "horario": "10:00 a 11:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          }
+        ],
+        "nota": null,
+        "salon": "Aula Magna P",
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378209"
+      },
+      "9361": {
+        "grupo": "9361",
+        "profesor": {
+          "nombre": "Juan Carlos Guapilla Salamanca",
+          "horarios": [
+            {
+              "horario": "17:00 a 18:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Melani Aquino Cedillo",
+            "horario": "17:00 a 18:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": "O121"
+          }
+        ],
+        "nota": null,
+        "salon": "O121",
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378214"
       }
     },
     "Inglés V": {
@@ -12358,6 +12620,43 @@
         "modalidad": "Mixta",
         "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378139"
       },
+      "4403": {
+        "grupo": "4403",
+        "profesor": {
+          "nombre": "Enrique Javier Elizondo Huerta",
+          "horarios": [
+            {
+              "horario": "12:00 a 13:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Gabriela Frías Villegas",
+            "horario": null,
+            "dias": [],
+            "salon": null
+          },
+          {
+            "nombre": "Valeria Morales Zepeda",
+            "horario": "12:00 a 13:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": null
+          }
+        ],
+        "nota": null,
+        "salon": null,
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378205"
+      },
       "5710": {
         "grupo": "5710",
         "profesor": {
@@ -12420,6 +12719,86 @@
         "modalidad": "Presencial",
         "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378143"
       },
+      "5712": {
+        "grupo": "5712",
+        "profesor": {
+          "nombre": "Yasmin Vázquez Santos",
+          "horarios": [
+            {
+              "horario": "11:00 a 14:00",
+              "dias": [
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Isaac Romeo Acevedo Rojas",
+            "horario": "11:00 a 14:00",
+            "dias": [
+              "Ma"
+            ],
+            "salon": "Química II (antes Laboratorio de Prácticas de Química II)"
+          }
+        ],
+        "nota": null,
+        "salon": "B005",
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378202"
+      },
+      "8463": {
+        "grupo": "8463",
+        "profesor": {
+          "nombre": "Federico Ricalde Sánchez",
+          "horarios": [
+            {
+              "horario": "16:00 a 19:00",
+              "dias": [
+                "Ma"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Sofía de Jesús Rodas Velasco",
+            "horario": null,
+            "dias": [],
+            "salon": null
+          }
+        ],
+        "nota": null,
+        "salon": "P110",
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378210"
+      },
+      "8464": {
+        "grupo": "8464",
+        "profesor": {
+          "nombre": "Jazmín Carranza Gallardo",
+          "horarios": [
+            {
+              "horario": "13:30 a 16:30",
+              "dias": [
+                "Ju"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Miriam Flores Rojas",
+            "horario": null,
+            "dias": [],
+            "salon": null
+          }
+        ],
+        "nota": null,
+        "salon": "P112",
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378215"
+      },
       "9350": {
         "grupo": "9350",
         "profesor": {
@@ -12481,6 +12860,68 @@
         "salon": "P201",
         "modalidad": "Presencial",
         "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378142"
+      },
+      "9356": {
+        "grupo": "9356",
+        "profesor": {
+          "nombre": "Marco Antonio García Fernández",
+          "horarios": [
+            {
+              "horario": "09:00 a 10:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Miguel Betanzo Partida",
+            "horario": "09:00 a 10:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": "O218"
+          }
+        ],
+        "nota": null,
+        "salon": "O218",
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378204"
+      },
+      "9357": {
+        "grupo": "9357",
+        "profesor": {
+          "nombre": "Irene Guadalupe Nava Ruíz",
+          "horarios": [
+            {
+              "horario": "19:00 a 20:00",
+              "dias": [
+                "Lu",
+                "Mi",
+                "Vi"
+              ]
+            }
+          ]
+        },
+        "ayudantes": [
+          {
+            "nombre": "Kitzia Alcaraz Iriberri",
+            "horario": "19:00 a 20:00",
+            "dias": [
+              "Ma",
+              "Ju"
+            ],
+            "salon": "P106"
+          }
+        ],
+        "nota": null,
+        "salon": "P106",
+        "modalidad": "Presencial",
+        "presentacion": "https://www.fciencias.unam.mx/docencia/horarios/presentacion/378206"
       }
     },
     "Inglés VI": {
