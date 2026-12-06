@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-11-29T17:03:55.719Z",
+  "lastUpdated": "2026-12-06T17:09:30.185Z",
   "totalProfessors": 3282,
   "ratingsFound": 1438,
   "foundPercentage": 44,
@@ -66,7 +66,7 @@
     "Adolfo Ernesto Cordero Borboa": {
       "name": "Adolfo Ernesto Cordero Borboa",
       "rating": 5.1,
-      "commentCount": 14,
+      "commentCount": 15,
       "id": "74579",
       "url": "https://www.misprofesores.com/profesores/Adolfo-Cordero-Borboa_74579"
     },
@@ -305,8 +305,8 @@
     "Alberto Carlo Gutierrez Ixta": null,
     "Alberto Daney Ibarra Chávez": {
       "name": "Alberto Daney Ibarra Chávez",
-      "rating": 9.2,
-      "commentCount": 9,
+      "rating": 8.6,
+      "commentCount": 10,
       "id": "125233",
       "url": "https://www.misprofesores.com/profesores/Alberto-Ibarra-Chavez_125233"
     },
@@ -754,8 +754,8 @@
     "Amanda Ortíz Quintana": null,
     "Amaranta Ramírez Terrazo": {
       "name": "Amaranta Ramírez Terrazo",
-      "rating": 6,
-      "commentCount": 34,
+      "rating": 5.9,
+      "commentCount": 35,
       "id": "98396",
       "url": "https://www.misprofesores.com/profesores/Amaranta-Ramirez-Terrazo_98396"
     },
@@ -1058,8 +1058,8 @@
     "Angel Efraín Matehuala Vélez": null,
     "Angel Ignacio Iván Huerta Monzalvo": {
       "name": "Angel Ignacio Ivan Huerta Monzalvo",
-      "rating": 2,
-      "commentCount": 1,
+      "rating": 8.4,
+      "commentCount": 7,
       "id": "199548",
       "url": "https://www.misprofesores.com/profesores/Angel-Huerta-Monzalvo_199548"
     },
@@ -2753,8 +2753,8 @@
     "Diana Sofía Rodríguez Aguirre": null,
     "Diana Soriano Fernández": {
       "name": "Diana Soriano Fernández",
-      "rating": 8.2,
-      "commentCount": 55,
+      "rating": 8.1,
+      "commentCount": 56,
       "id": "94516",
       "url": "https://www.misprofesores.com/profesores/Diana-Soriano-Fernandez_94516"
     },
@@ -4235,8 +4235,8 @@
     },
     "Georgina Nieto Castañeda": {
       "name": "Georgina Nieto Castañeda",
-      "rating": 6.6,
-      "commentCount": 48,
+      "rating": 6.7,
+      "commentCount": 49,
       "id": "52386",
       "url": "https://www.misprofesores.com/profesores/Georgina-Nieto-Castañeda_52386"
     },
@@ -4696,7 +4696,7 @@
     "Humberto Andrés Carrillo Calvet": {
       "name": "Humberto Andres Carrillo Calvet",
       "rating": 6.3,
-      "commentCount": 74,
+      "commentCount": 75,
       "id": "41817",
       "url": "https://www.misprofesores.com/profesores/Humberto-Carrillo-Calvet_41817"
     },
@@ -5657,8 +5657,8 @@
     "Jorge Iván Castillo Arellano": null,
     "Jorge Iván Reyes Hernández": {
       "name": "Jorge Iván Reyes Hernández",
-      "rating": 5.6,
-      "commentCount": 9,
+      "rating": 4.9,
+      "commentCount": 11,
       "id": "186101",
       "url": "https://www.misprofesores.com/profesores/Jorge-Reyes-Hernandez_186101"
     },
@@ -6091,8 +6091,8 @@
     },
     "José Humberto Arcos Velasco": {
       "name": "José Humberto Arcos Velasco",
-      "rating": 4,
-      "commentCount": 2,
+      "rating": 3.3,
+      "commentCount": 3,
       "id": "196097",
       "url": "https://www.misprofesores.com/profesores/Jose-Arcos-Velasco_196097"
     },
@@ -10561,7 +10561,7 @@
     "Rosa María Méndez Vargas": {
       "name": "Rosa María Méndez Vargas",
       "rating": 7.4,
-      "commentCount": 53,
+      "commentCount": 54,
       "id": "41712",
       "url": "https://www.misprofesores.com/profesores/Rosa-Mendez-Vargas_41712"
     },
@@ -11919,9 +11919,9 @@
     "processed": 3282,
     "found": 1438,
     "notFound": 1844,
-    "foundWithFallback": 65,
-    "foundWithMainTemplate": 1373,
-    "keptExisting": 1432,
-    "upgraded": 6
+    "foundWithFallback": 67,
+    "foundWithMainTemplate": 1371,
+    "keptExisting": 1428,
+    "upgraded": 10
   }
 }
