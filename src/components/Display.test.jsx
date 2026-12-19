@@ -1188,7 +1188,7 @@ describe('Display schedule tabs', () => {
         expect(screen.queryByRole('button', { name: 'Grupo 4000' })).not.toBeInTheDocument();
     });
 
-    it('places the add button next to the last tab and reveals close buttons on hover', () => {
+    it('styles tab borders, reserves close-icon space, and centers the add button', () => {
         seedLocalStorage({
             groups: [makeGroup('4000')],
             title: 'First',
@@ -1200,13 +1200,44 @@ describe('Display schedule tabs', () => {
         const tablist = screen.getByRole('tablist', { name: 'Horarios' });
         const addButton = screen.getByRole('button', { name: 'Agregar horario' });
         expect(tablist.nextElementSibling).toBe(addButton);
+        expect(addButton.className.split(' ')).toEqual(expect.arrayContaining([
+            'flex',
+            'w-8',
+            'min-h-0',
+            'min-w-0',
+            'self-stretch',
+            'items-center',
+            'justify-center',
+            'p-0',
+        ]));
+
+        const activeTab = screen.getByRole('tab', { name: 'First' });
+        const activeWrapper = activeTab.parentElement;
+        expect(activeWrapper.className.split(' ')).toEqual(expect.arrayContaining([
+            'bg-gray-800',
+            'border-x-gray-700',
+            'border-t-gray-700',
+            'border-b-gray-800',
+        ]));
+        expect(activeWrapper.className).not.toContain('blue');
 
         const closeButton = screen.getByRole('button', { name: 'Cerrar horario First' });
-        expect(closeButton.className).toContain('opacity-0');
-        expect(closeButton.className).toContain('pointer-events-none');
-        expect(closeButton.className).toContain('group-hover:opacity-100');
-        expect(closeButton.className).toContain('group-hover:pointer-events-auto');
-        expect(closeButton.className).toContain('focus:opacity-100');
+        expect(activeTab.nextElementSibling).toBe(closeButton);
+        expect(activeWrapper.lastElementChild).toBe(closeButton);
+        expect(closeButton.className.split(' ')).toEqual(expect.arrayContaining([
+            'w-6',
+            'min-h-0',
+            'min-w-0',
+            'self-stretch',
+            'border-0',
+            'bg-transparent',
+            'p-0',
+            'opacity-0',
+            'pointer-events-none',
+            'group-hover:opacity-100',
+            'group-hover:pointer-events-auto',
+            'focus:opacity-100',
+        ]));
 
         fireEvent.click(addButton);
 
@@ -1216,6 +1247,46 @@ describe('Display schedule tabs', () => {
         expect(tablist.nextElementSibling).toBe(
             screen.getByRole('button', { name: 'Agregar horario' })
         );
+
+        const inactiveWrapper = tabs[0].parentElement;
+        expect(inactiveWrapper.className.split(' ')).toEqual(expect.arrayContaining([
+            'bg-gray-900',
+            'border-gray-700',
+        ]));
+    });
+
+    it('keeps a short tab title selectable with its close icon in its own space', () => {
+        localStorage.setItem('scheduleTabs', JSON.stringify({
+            tabs: [
+                {
+                    id: 'tab-first',
+                    title: 'First',
+                    groups: [makeGroup('4000')],
+                    spacers: [],
+                    overlap: false,
+                },
+                {
+                    id: 'tab-short',
+                    title: 'gg',
+                    groups: [makeGroup('4001')],
+                    spacers: [],
+                    overlap: false,
+                },
+            ],
+            activeTabId: 'tab-first',
+        }));
+
+        render(<Display />);
+        const shortTab = screen.getByRole('tab', { name: 'gg' });
+        const closeButton = screen.getByRole('button', { name: 'Cerrar horario gg' });
+        expect(shortTab.nextElementSibling).toBe(closeButton);
+        expect(shortTab.parentElement.lastElementChild).toBe(closeButton);
+
+        fireEvent.click(shortTab);
+
+        expect(shortTab).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { level: 2, name: 'gg' })).toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('asks for confirmation before closing a tab and persists the remaining saved tabs', async () => {
