@@ -730,3 +730,194 @@ describe('Display end-to-end selection, spacers, and persistence', () => {
         await expectDirty(false);
     });
 });
+
+describe('Display legacy group migration', () => {
+    it('keeps legacy saved groups without majorId when reloading from the generated URL hash', async () => {
+        const legacyGroup = makeGroup('4000');
+        delete legacyGroup.majorId;
+        delete legacyGroup.studyPlanId;
+        seedLocalStorage({ groups: [legacyGroup], title: 'Legacy Local' });
+        const storedBefore = getStored();
+
+        const firstRender = render(<Display />);
+
+        expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 2, name: 'Legacy Local' })).toBeInTheDocument();
+        await expectDirty(false);
+        expect(getStored()).toEqual(storedBefore);
+
+        await waitFor(() => {
+            expect(decodeCurrentHash().groups).toEqual([
+                { majorId: 'cs', studyPlanId: null, group: '4000' },
+            ]);
+        });
+        firstRender.unmount();
+
+        // Reloading the auto-generated hash must rebuild the legacy group.
+        render(<Display />);
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('heading', { level: 2, name: 'Legacy Local' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+        await expectDirty(false);
+        expect(getStored()).toEqual(storedBefore);
+    });
+});
+
+describe('Display disabling overlap', () => {
+    const confirmDisableOverlap = () => {
+        fireEvent.click(screen.getByRole('checkbox'));
+        expect(screen.getByRole('heading', { name: '¡Atención!' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    };
+
+    it('removes later conflicting groups while keeping the first one and non-conflicting spacers', async () => {
+        const spacer = makeSpacer({
+            id: 'spacer-non-conflicting',
+            name: 'Lunch',
+            days: ['L'],
+            startTime: '12:00',
+            endTime: '13:00',
+            location: '',
+            schedules: [
+                { days: ['L'], startTime: '12:00', endTime: '13:00', location: '' },
+            ],
+        });
+        seedLocalStorage({
+            groups: [makeGroup('4000'), makeGroup('4096')],
+            spacers: [spacer],
+            title: 'Group Conflict',
+            allowOverlap: true,
+        });
+
+        render(<Display />);
+        expect(screen.getByRole('heading', { name: 'Materias seleccionadas (2)' })).toBeInTheDocument();
+
+        confirmDisableOverlap();
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Grupo 4096' })).not.toBeInTheDocument();
+        expect(screen.getAllByText('Lunch').length).toBeGreaterThan(0);
+        expect(screen.getByText(/Se han eliminado las siguientes materias/)).toHaveTextContent(
+            'Álgebra Superior II (Grupo 4096)'
+        );
+    });
+
+    it('removes a multi-schedule spacer whose secondary schedule overlaps a group', async () => {
+        const spacer = makeSpacer({
+            id: 'spacer-multi-group',
+            name: 'Multi Gym',
+            days: ['L'],
+            startTime: '10:00',
+            endTime: '11:00',
+            location: '',
+            schedules: [
+                { days: ['L'], startTime: '10:00', endTime: '11:00', location: '' },
+                { days: ['L'], startTime: '07:00', endTime: '08:00', location: '' },
+            ],
+        });
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            spacers: [spacer],
+            title: 'Group Spacer Conflict',
+            allowOverlap: true,
+        });
+
+        render(<Display />);
+        expect(screen.getAllByText('Multi Gym').length).toBeGreaterThan(0);
+
+        confirmDisableOverlap();
+
+        await waitFor(() => {
+            expect(screen.getByText(/Se han eliminado las siguientes materias/)).toHaveTextContent(
+                'Multi Gym (Actividad Personal)'
+            );
+        });
+        expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+        expect(screen.queryAllByText('Multi Gym')).toHaveLength(0);
+    });
+
+    it('removes a later multi-schedule spacer conflicting on secondary schedules', async () => {
+        const keptSpacer = makeSpacer({
+            id: 'spacer-kept',
+            name: 'Work',
+            days: ['L'],
+            startTime: '10:00',
+            endTime: '11:00',
+            location: '',
+            schedules: [
+                { days: ['L'], startTime: '10:00', endTime: '11:00', location: '' },
+                { days: ['M'], startTime: '12:00', endTime: '13:00', location: '' },
+            ],
+        });
+        const removedSpacer = makeSpacer({
+            id: 'spacer-removed',
+            name: 'Study',
+            days: ['L'],
+            startTime: '15:00',
+            endTime: '16:00',
+            location: '',
+            schedules: [
+                { days: ['L'], startTime: '15:00', endTime: '16:00', location: '' },
+                { days: ['M'], startTime: '12:30', endTime: '13:30', location: '' },
+            ],
+        });
+        seedLocalStorage({
+            groups: [],
+            spacers: [keptSpacer, removedSpacer],
+            title: 'Spacer Conflict',
+            allowOverlap: true,
+        });
+
+        render(<Display />);
+        expect(screen.getAllByText('Work').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Study').length).toBeGreaterThan(0);
+
+        confirmDisableOverlap();
+
+        await waitFor(() => {
+            expect(screen.getByText(/Se han eliminado las siguientes materias/)).toHaveTextContent(
+                'Study (Actividad Personal)'
+            );
+        });
+        expect(screen.getAllByText('Work').length).toBeGreaterThan(0);
+        expect(screen.queryAllByText('Study')).toHaveLength(0);
+    });
+
+    it('still detects conflicts for legacy spacers without a schedules array', async () => {
+        const legacySpacer = makeSpacer({
+            id: 'spacer-legacy-format',
+            name: 'Legacy Gym',
+            days: ['L'],
+            startTime: '07:00',
+            endTime: '08:00',
+            location: '',
+        });
+        delete legacySpacer.schedules;
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            spacers: [legacySpacer],
+            title: 'Legacy Spacer Conflict',
+            allowOverlap: true,
+        });
+
+        render(<Display />);
+        expect(screen.getAllByText('Legacy Gym').length).toBeGreaterThan(0);
+
+        confirmDisableOverlap();
+
+        await waitFor(() => {
+            expect(screen.getByText(/Se han eliminado las siguientes materias/)).toHaveTextContent(
+                'Legacy Gym (Actividad Personal)'
+            );
+        });
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+        expect(screen.queryAllByText('Legacy Gym')).toHaveLength(0);
+    });
+});

@@ -164,6 +164,18 @@ OverlapToggle.propTypes = {
     onChange: PropTypes.func,
 };
 
+// Spacers are saved with a `schedules` array, but older saved data may only
+// have the single top-level schedule fields.
+const getSpacerSchedules = (spacer) =>
+    Array.isArray(spacer.schedules) && spacer.schedules.length > 0
+        ? spacer.schedules
+        : [{
+            days: spacer.days || [],
+            startTime: spacer.startTime,
+            endTime: spacer.endTime,
+            location: spacer.location || '',
+        }];
+
 const Display = () => {
     // Decode the URL hash once so every initializer sees the same data and
     // shared links are authoritative (they never fall back to localStorage).
@@ -930,113 +942,81 @@ const Display = () => {
     };
 
     // Confirm turning off overlap and remove conflicting subjects
-        const handleConfirmDisableOverlap = () => {
-        // First, create a list of non-conflicting groups to keep
+    const handleConfirmDisableOverlap = () => {
+        // First, create a list of non-conflicting groups and spacers to keep
         const groupsToKeep = [];
         const spacersToKeep = [];
         const conflicts = new Set();
 
-        // Function to check if a group conflicts with any group in groupsToKeep or spacersToKeep
-        const hasConflict = (group) => {
-            // Check against kept groups
-            for (const existingGroup of groupsToKeep) {
-                // Create slots for the new group
-                const newSlots = [];
+        const getGroupSlots = (group) => {
+            const slots = [];
 
-                // Add professor slots
-                group.professor.horarios?.forEach(schedule => {
-                    const [start, end] = parseTimeString(schedule.horario) || [null, null];
-                    if (start === null || end === null) return;
+            // Add professor slots
+            group.professor.horarios?.forEach(schedule => {
+                const [start, end] = parseTimeString(schedule.horario) || [null, null];
+                if (start === null || end === null) return;
 
-                    (schedule.dias || []).forEach(day => {
-                        newSlots.push({ day, start, end });
-                    });
+                (schedule.dias || []).forEach(day => {
+                    slots.push({ day, start, end });
                 });
+            });
 
-                // Add assistant slots
-                group.assistants?.forEach(assistant => {
-                    if (!assistant.horario || !assistant.dias) return;
-                    const [start, end] = parseTimeString(assistant.horario) || [null, null];
-                    if (start === null || end === null) return;
+            // Add assistant slots
+            group.assistants?.forEach(assistant => {
+                if (!assistant.horario || !assistant.dias) return;
+                const [start, end] = parseTimeString(assistant.horario) || [null, null];
+                if (start === null || end === null) return;
 
-                    assistant.dias.forEach(day => {
-                        newSlots.push({ day, start, end });
-                    });
+                assistant.dias.forEach(day => {
+                    slots.push({ day, start, end });
                 });
+            });
 
-                // Create slots for the existing group
-                const existingSlots = [];
+            return slots;
+        };
 
-                // Add professor slots
-                existingGroup.professor.horarios?.forEach(schedule => {
-                    const [start, end] = parseTimeString(schedule.horario) || [null, null];
-                    if (start === null || end === null) return;
+        const getSpacerSlots = (spacer) => {
+            const slots = [];
 
-                    (schedule.dias || []).forEach(day => {
-                        existingSlots.push({ day, start, end });
-                    });
+            getSpacerSchedules(spacer).forEach(schedule => {
+                const start = timeToMinutes(schedule.startTime);
+                const end = timeToMinutes(schedule.endTime);
+                if (start === null || end === null) return;
+
+                (schedule.days || []).forEach(dayId => {
+                    const day = DAY_MAP_SHORT_TO_LONG[dayId];
+                    if (day) slots.push({ day, start, end });
                 });
+            });
 
-                // Add assistant slots
-                existingGroup.assistants?.forEach(assistant => {
-                    if (!assistant.horario || !assistant.dias) return;
-                    const [start, end] = parseTimeString(assistant.horario) || [null, null];
-                    if (start === null || end === null) return;
+            return slots;
+        };
 
-                    assistant.dias.forEach(day => {
-                        existingSlots.push({ day, start, end });
-                    });
-                });
-
-                // Check for conflicts
-                for (const newSlot of newSlots) {
-                    for (const existingSlot of existingSlots) {
-                        if (newSlot.day === existingSlot.day &&
-                            hasTimeOverlap(newSlot.start, newSlot.end, existingSlot.start, existingSlot.end)) {
-                            return true;
-                        }
+        const slotsConflict = (slotsA, slotsB) => {
+            for (const slotA of slotsA) {
+                for (const slotB of slotsB) {
+                    if (slotA.day === slotB.day &&
+                        hasTimeOverlap(slotA.start, slotA.end, slotB.start, slotB.end)) {
+                        return true;
                     }
                 }
             }
+            return false;
+        };
 
-            // Check against kept spacers
+        // Function to check if a group conflicts with any kept group or spacer
+        const hasConflict = (group) => {
+            const groupSlots = getGroupSlots(group);
+
+            for (const existingGroup of groupsToKeep) {
+                if (slotsConflict(groupSlots, getGroupSlots(existingGroup))) {
+                    return true;
+                }
+            }
+
             for (const spacer of spacersToKeep) {
-                const spacerStart = timeToMinutes(spacer.startTime);
-                const spacerEnd = timeToMinutes(spacer.endTime);
-
-                // Create slots for the new group
-                const newSlots = [];
-
-                // Add professor slots
-                group.professor.horarios?.forEach(schedule => {
-                    const [start, end] = parseTimeString(schedule.horario) || [null, null];
-                    if (start === null || end === null) return;
-
-                    (schedule.dias || []).forEach(day => {
-                        newSlots.push({ day, start, end });
-                    });
-                });
-
-                // Add assistant slots
-                group.assistants?.forEach(assistant => {
-                    if (!assistant.horario || !assistant.dias) return;
-                    const [start, end] = parseTimeString(assistant.horario) || [null, null];
-                    if (start === null || end === null) return;
-
-                    assistant.dias.forEach(day => {
-                        newSlots.push({ day, start, end });
-                    });
-                });
-
-                // Check for conflicts
-                for (const slot of newSlots) {
-                    for (const spacerDayId of spacer.days) {
-                        const spacerDay = DAY_MAP_SHORT_TO_LONG[spacerDayId];
-                        if (slot.day === spacerDay &&
-                            hasTimeOverlap(slot.start, slot.end, spacerStart, spacerEnd)) {
-                            return true;
-                        }
-                    }
+                if (slotsConflict(groupSlots, getSpacerSlots(spacer))) {
+                    return true;
                 }
             }
 
@@ -1045,58 +1025,17 @@ const Display = () => {
 
         // Function to check if a spacer conflicts with kept groups or spacers
         const spacerHasConflict = (spacer) => {
-            const spacerStart = timeToMinutes(spacer.startTime);
-            const spacerEnd = timeToMinutes(spacer.endTime);
+            const spacerSlots = getSpacerSlots(spacer);
 
-            // Check against kept groups
             for (const group of groupsToKeep) {
-                // Check professor schedules
-                for (const schedule of (group.professor.horarios || [])) {
-                    const [start, end] = parseTimeString(schedule.horario);
-                    const days = schedule.dias || [];
-
-                    if (start !== null && end !== null) {
-                        for (const scheduleDay of days) {
-                            for (const spacerDayId of spacer.days) {
-                                const spacerDay = DAY_MAP_SHORT_TO_LONG[spacerDayId];
-                                if (spacerDay === scheduleDay && hasTimeOverlap(spacerStart, spacerEnd, start, end)) {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Check assistant schedules
-                for (const assistant of (group.assistants || [])) {
-                    if (!assistant.horario || !assistant.dias) continue;
-                    const [start, end] = parseTimeString(assistant.horario);
-                    const days = assistant.dias || [];
-
-                    if (start !== null && end !== null) {
-                        for (const scheduleDay of days) {
-                            for (const spacerDayId of spacer.days) {
-                                const spacerDay = DAY_MAP_SHORT_TO_LONG[spacerDayId];
-                                if (spacerDay === scheduleDay && hasTimeOverlap(spacerStart, spacerEnd, start, end)) {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
+                if (slotsConflict(spacerSlots, getGroupSlots(group))) {
+                    return true;
                 }
             }
 
-            // Check against kept spacers
             for (const existingSpacer of spacersToKeep) {
-                const existingStart = timeToMinutes(existingSpacer.startTime);
-                const existingEnd = timeToMinutes(existingSpacer.endTime);
-
-                for (const dayA of spacer.days) {
-                    for (const dayB of existingSpacer.days) {
-                        if (dayA === dayB && hasTimeOverlap(spacerStart, spacerEnd, existingStart, existingEnd)) {
-                            return true;
-                        }
-                    }
+                if (slotsConflict(spacerSlots, getSpacerSlots(existingSpacer))) {
+                    return true;
                 }
             }
 

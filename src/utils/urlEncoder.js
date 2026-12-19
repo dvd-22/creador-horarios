@@ -4,17 +4,18 @@
  * Full data is reconstructed by looking up the group in the JSON files
  */
 
+import { normalizeGroup } from "./scheduleStorage";
+
 // Compress schedule data to ultra-minimal format
 export const compressScheduleData = (scheduleData) => {
 	const compressed = {
 		t: scheduleData.title, // title
 		o: scheduleData.allowOverlap ? 1 : 0, // overlap (1/0 instead of true/false)
 		// Each group is just [majorId, studyPlanId, groupId]
-		g: scheduleData.groups.map((group) => [
-			group.majorId,
-			group.studyPlanId,
-			group.group,
-		]),
+		g: scheduleData.groups.map((group) => {
+			const normalized = normalizeGroup(group);
+			return [normalized.majorId, normalized.studyPlanId, normalized.group];
+		}),
 	};
 
 	// Add spacers if they exist
@@ -55,11 +56,13 @@ export const decompressScheduleData = (compressed) => {
 		title: compressed.t,
 		allowOverlap: compressed.o === 1,
 		// Returns minimal group info that can be used to look up full data
-		groups: compressed.g.map((g) => ({
-			majorId: g[0],
-			studyPlanId: g[1],
-			group: g[2],
-		})),
+		groups: compressed.g.map((g) =>
+			normalizeGroup({
+				majorId: g[0],
+				studyPlanId: g[1],
+				group: g[2],
+			})
+		),
 	};
 
 	// Add spacers if they exist

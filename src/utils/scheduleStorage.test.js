@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     STORAGE_KEYS,
+    DEFAULT_MAJOR_ID,
+    normalizeGroup,
     readArrayFromStorage,
     readLocalSchedule,
     serializeScheduleState,
@@ -48,6 +50,27 @@ describe('readArrayFromStorage', () => {
     });
 });
 
+describe('normalizeGroup', () => {
+    it('preserves existing major fields', () => {
+        const group = { majorId: 'biology', studyPlanId: '2025', group: '1' };
+        expect(normalizeGroup(group)).toEqual(group);
+    });
+
+    it('defaults missing or empty major fields for legacy groups', () => {
+        expect(normalizeGroup({ group: '4000', subject: 'Álgebra' })).toEqual({
+            group: '4000',
+            subject: 'Álgebra',
+            majorId: DEFAULT_MAJOR_ID,
+            studyPlanId: null,
+        });
+        expect(normalizeGroup({ group: '4000', majorId: '', studyPlanId: undefined })).toEqual({
+            group: '4000',
+            majorId: DEFAULT_MAJOR_ID,
+            studyPlanId: null,
+        });
+    });
+});
+
 describe('readLocalSchedule', () => {
     it('uses safe defaults when localStorage is empty', () => {
         expect(readLocalSchedule()).toEqual({
@@ -59,7 +82,7 @@ describe('readLocalSchedule', () => {
     });
 
     it('reads the saved schedule and metadata', () => {
-        const groups = [{ subject: 'Álgebra Superior I', group: '4000' }];
+        const groups = [{ subject: 'Álgebra Superior I', group: '4000', majorId: 'cs', studyPlanId: null }];
         const spacers = [{ id: 'spacer-1', name: 'Gym' }];
         localStorage.setItem(STORAGE_KEYS.lastSchedule, JSON.stringify(groups));
         localStorage.setItem(STORAGE_KEYS.spacers, JSON.stringify(spacers));
@@ -72,6 +95,20 @@ describe('readLocalSchedule', () => {
             title: 'Mi horario 2026',
             overlap: true,
         });
+    });
+
+    it('normalizes legacy saved groups that lack majorId', () => {
+        const legacyGroups = [{ subject: 'Álgebra Superior I', group: '4000' }];
+        localStorage.setItem(STORAGE_KEYS.lastSchedule, JSON.stringify(legacyGroups));
+
+        expect(readLocalSchedule().groups).toEqual([
+            {
+                subject: 'Álgebra Superior I',
+                group: '4000',
+                majorId: 'cs',
+                studyPlanId: null,
+            },
+        ]);
     });
 
     it('falls back safely for corrupted values', () => {
@@ -188,6 +225,23 @@ describe('buildComparableSchedule', () => {
         endTime: '08:00',
         location: 'Gimnasio',
     };
+
+    it('treats legacy groups without majorId as CS groups', () => {
+        const legacy = buildComparableSchedule({
+            groups: [{ subject: 'Álgebra Superior I', group: '4000' }],
+            spacers: [],
+            title: 'Mi horario',
+            overlap: false,
+        });
+        const modern = buildComparableSchedule({
+            groups: [{ majorId: 'cs', studyPlanId: null, group: '4000' }],
+            spacers: [],
+            title: 'Mi horario',
+            overlap: false,
+        });
+
+        expect(legacy).toBe(modern);
+    });
 
     it('treats full local data and minimal URL data as equal', () => {
         const local = buildComparableSchedule({

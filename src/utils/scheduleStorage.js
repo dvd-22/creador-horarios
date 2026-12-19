@@ -10,6 +10,20 @@ export const STORAGE_KEYS = {
     allowOverlap: 'allowOverlap',
 };
 
+// Saved schedules created before multi-major support all belong to CS.
+export const DEFAULT_MAJOR_ID = 'cs';
+
+// Fill in major fields missing from legacy saved groups so they remain
+// loadable, encodable, and revealable.
+export const normalizeGroup = (group) => {
+    if (!group || typeof group !== 'object') return group;
+    return {
+        ...group,
+        majorId: group.majorId || DEFAULT_MAJOR_ID,
+        studyPlanId: group.studyPlanId ?? null,
+    };
+};
+
 // Safely read an array from localStorage, returning [] for missing or invalid data.
 export const readArrayFromStorage = (key) => {
     try {
@@ -40,7 +54,7 @@ export const readLocalSchedule = () => {
     }
 
     return {
-        groups: readArrayFromStorage(STORAGE_KEYS.lastSchedule),
+        groups: readArrayFromStorage(STORAGE_KEYS.lastSchedule).map(normalizeGroup),
         spacers: readArrayFromStorage(STORAGE_KEYS.spacers),
         title,
         overlap,
@@ -62,7 +76,10 @@ export const serializeScheduleState = (groups, spacerList, title, overlap) =>
 // object equality would produce false negatives.
 export const buildComparableSchedule = ({ groups, spacers, title, overlap }) =>
     JSON.stringify({
-        groups: groups.map(g => [g.majorId ?? null, g.studyPlanId ?? null, g.group]),
+        groups: groups.map(g => {
+            const normalized = normalizeGroup(g);
+            return [normalized.majorId, normalized.studyPlanId, normalized.group];
+        }),
         spacers: spacers.map(s => {
             const schedules = s.schedules && s.schedules.length > 0
                 ? s.schedules

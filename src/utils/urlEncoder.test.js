@@ -125,6 +125,25 @@ describe('compressScheduleData', () => {
 
         expect(decoded.groups).toEqual([{ majorId: 'cs', studyPlanId: null, group: '4000' }]);
     });
+
+    it('defaults missing majorId and studyPlanId for legacy groups', () => {
+        const compressed = compressScheduleData({
+            title: 'Legacy',
+            allowOverlap: false,
+            groups: [{ group: '4000', subject: 'Álgebra Superior I' }],
+        });
+
+        expect(compressed.g).toEqual([['cs', null, '4000']]);
+
+        const decoded = decodeScheduleFromURL(
+            encodeScheduleToURL({
+                title: 'Legacy',
+                allowOverlap: false,
+                groups: [{ group: '4000', subject: 'Álgebra Superior I' }],
+            })
+        );
+        expect(decoded.groups).toEqual([{ majorId: 'cs', studyPlanId: null, group: '4000' }]);
+    });
 });
 
 describe('decompressScheduleData', () => {
@@ -147,6 +166,22 @@ describe('decompressScheduleData', () => {
             ],
         });
         expect(decompressed.spacers).toBeUndefined();
+    });
+
+    it('defaults missing majorId and studyPlanId in legacy group tuples', () => {
+        const decompressed = decompressScheduleData({
+            t: 'Legacy groups',
+            o: 0,
+            g: [
+                [null, null, '4000'],
+                ['', undefined, '4001'],
+            ],
+        });
+
+        expect(decompressed.groups).toEqual([
+            { majorId: 'cs', studyPlanId: null, group: '4000' },
+            { majorId: 'cs', studyPlanId: null, group: '4001' },
+        ]);
     });
 
     it('reconstructs multi-schedule spacers with both new and legacy fields', () => {
