@@ -70,26 +70,6 @@ export const readLocalSchedule = () => {
     };
 };
 
-export const readLocalTabs = () => {
-    const saved = readSavedTabs();
-    if (saved) {
-        return { ...saved, hasSavedData: true };
-    }
-
-    const schedule = readLocalSchedule();
-    return {
-        tabs: [{
-            id: DEFAULT_TAB_ID,
-            groups: schedule.groups,
-            spacers: schedule.spacers,
-            title: schedule.title,
-            overlap: schedule.overlap,
-        }],
-        activeTabId: DEFAULT_TAB_ID,
-        hasSavedData: hasSavedLocalSchedule(),
-    };
-};
-
 // Read all tabs persisted under the multi-tab key. Returns null when the key
 // is missing or corrupted so callers can fall back to legacy single-schedule
 // storage.
@@ -126,12 +106,39 @@ export const readSavedTabs = () => {
     }
 };
 
+const LEGACY_SCHEDULE_KEYS = [
+    STORAGE_KEYS.lastSchedule,
+    STORAGE_KEYS.scheduleTitle,
+    STORAGE_KEYS.spacers,
+    STORAGE_KEYS.allowOverlap,
+];
+
 export const hasSavedLocalSchedule = () => {
     try {
-        return Object.values(STORAGE_KEYS).some(key => localStorage.getItem(key) !== null);
+        return LEGACY_SCHEDULE_KEYS.some(key => localStorage.getItem(key) !== null);
     } catch {
         return false;
     }
+};
+
+export const readLocalTabs = () => {
+    const saved = readSavedTabs();
+    if (saved) {
+        return { ...saved, hasSavedData: true };
+    }
+
+    const schedule = readLocalSchedule();
+    return {
+        tabs: [{
+            id: DEFAULT_TAB_ID,
+            groups: schedule.groups,
+            spacers: schedule.spacers,
+            title: schedule.title,
+            overlap: schedule.overlap,
+        }],
+        activeTabId: DEFAULT_TAB_ID,
+        hasSavedData: hasSavedLocalSchedule(),
+    };
 };
 
 // Serialize saved tab snapshots (not unsaved working copies) for persistence.

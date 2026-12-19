@@ -256,6 +256,17 @@ describe('schedule tabs storage', () => {
         });
     });
 
+    it('does not treat a corrupted tabs key alone as saved local data', () => {
+        const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        localStorage.setItem(STORAGE_KEYS.scheduleTabs, '{not valid json');
+
+        const result = readLocalTabs();
+        expect(result.hasSavedData).toBe(false);
+        expect(result.tabs).toHaveLength(1);
+        expect(result.tabs[0].groups).toEqual([]);
+        consoleWarn.mockRestore();
+    });
+
     it('falls back to legacy storage when the tabs key is corrupted', () => {
         const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         localStorage.setItem(STORAGE_KEYS.scheduleTabs, '{not valid json');

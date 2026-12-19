@@ -645,6 +645,7 @@ describe('Display manual save', () => {
         expect(await screen.findByText('Error al guardar el horario')).toBeInTheDocument();
         expect(failedOnce).toBe(true);
         expect(getStored()).toEqual(storedBefore);
+        expect(localStorage.getItem('scheduleTabs')).toBeNull();
         await expectDirty(true);
 
         setItemSpy.mockRestore();
@@ -1379,5 +1380,175 @@ describe('Display schedule tabs', () => {
         expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
         expect(getStored()).toEqual(storedBefore);
         expect(localStorage.getItem('scheduleTabs')).toBeNull();
+    });
+
+    it('closes an empty new tab immediately without a confirmation prompt', () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'Saved',
+            allowOverlap: false,
+        });
+
+        render(<Display />);
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar horario' }));
+        expect(screen.getByRole('tab', { name: 'Mi horario 2' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'Materias seleccionadas (0)' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cerrar horario Mi horario 2' }));
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Mi horario 2' })).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Saved' })).toHaveAttribute('aria-selected', 'true');
+        expect(JSON.parse(localStorage.getItem('scheduleTabs')).tabs.map(tab => tab.title)).toEqual(['Saved']);
+    });
+
+    it('closes a saved but empty cleared tab immediately without a confirmation prompt', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'Cleared',
+            allowOverlap: false,
+        });
+
+        render(<Display />);
+        fireEvent.click(screen.getByTitle('Limpiar todas las materias'));
+        fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (0)' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('tab', { name: 'Cleared' })).toHaveAttribute('aria-selected', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cerrar horario Cleared' }));
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Mi horario' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'Materias seleccionadas (0)' })).toBeInTheDocument();
+        await expectDirty(false);
+    });
+
+    it('syncs saved schedule changes made in another browser window', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'Current Window',
+            allowOverlap: false,
+        });
+
+        render(<Display />);
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+
+        const externalTabs = JSON.stringify({
+            tabs: [{
+                id: 'tab-other-window',
+                title: 'Other Window',
+                groups: [makeGroup('4001')],
+                spacers: [],
+                overlap: false,
+            }],
+            activeTabId: 'tab-other-window',
+        });
+        localStorage.setItem('scheduleTabs', externalTabs);
+        localStorage.setItem('lastSchedule', JSON.stringify([makeGroup('4001')]));
+        localStorage.setItem('scheduleTitle', 'Other Window');
+        window.dispatchEvent(new StorageEvent('storage', {
+            key: 'scheduleTabs',
+            newValue: externalTabs,
+        }));
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { level: 2, name: 'Other Window' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('tab', { name: 'Other Window' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('button', { name: 'Grupo 4001' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Grupo 4000' })).not.toBeInTheDocument();
+        await expectDirty(false);
+    });
+
+    it('keeps unsaved local edits when syncing tabs saved in another browser window', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'Local',
+            allowOverlap: false,
+        });
+
+        render(<Display />);
+        fireEvent.click(screen.getByRole('checkbox'));
+        expect(screen.getByRole('checkbox')).toBeChecked();
+        await expectDirty(true);
+
+        const externalTabs = JSON.stringify({
+            tabs: [
+                {
+                    id: 'default-tab',
+                    title: 'External Edit',
+                    groups: [makeGroup('4001')],
+                    spacers: [],
+                    overlap: false,
+                },
+                {
+                    id: 'tab-extra',
+                    title: 'Extra Tab',
+                    groups: [makeGroup('4000')],
+                    spacers: [],
+                    overlap: false,
+                },
+            ],
+            activeTabId: 'default-tab',
+        });
+        localStorage.setItem('scheduleTabs', externalTabs);
+        window.dispatchEvent(new StorageEvent('storage', {
+            key: 'scheduleTabs',
+            newValue: externalTabs,
+        }));
+
+        await waitFor(() => {
+            expect(screen.getByRole('tab', { name: 'Extra Tab' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('tab', { name: 'Local' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { level: 2, name: 'Local' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Grupo 4001' })).not.toBeInTheDocument();
+        expect(screen.getByRole('checkbox')).toBeChecked();
+        await expectDirty(true);
+    });
+
+    it('keeps an open shared-link tab when syncing saved changes from another window', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'My Local',
+            allowOverlap: false,
+        });
+        setUrlHash(encodeScheduleToURL({
+            title: 'Shared Title',
+            allowOverlap: false,
+            groups: [minimalGroup('4001')],
+        }));
+
+        render(<Display />);
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('tab', { name: 'Shared Title' })).toHaveAttribute('aria-selected', 'true');
+
+        const externalTabs = JSON.stringify({
+            tabs: [{
+                id: 'tab-other-window',
+                title: 'Other Window',
+                groups: [makeGroup('4000')],
+                spacers: [],
+                overlap: false,
+            }],
+            activeTabId: 'tab-other-window',
+        });
+        localStorage.setItem('scheduleTabs', externalTabs);
+        window.dispatchEvent(new StorageEvent('storage', {
+            key: 'scheduleTabs',
+            newValue: externalTabs,
+        }));
+
+        await waitFor(() => {
+            expect(screen.getByRole('tab', { name: 'Other Window' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('tab', { name: 'Shared Title' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('button', { name: 'Grupo 4001' })).toBeInTheDocument();
     });
 });

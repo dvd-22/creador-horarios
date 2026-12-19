@@ -258,6 +258,39 @@ const persistTabsToStorage = (tabs, activeTabId) => {
     }
 };
 
+// Merge saved tabs from another browser window while keeping unsaved edits
+// and in-memory shared-link tabs from this window.
+const mergeTabsWithSavedTabs = (currentTabs, savedTabs) => {
+    const currentById = new Map(currentTabs.map(tab => [tab.id, tab]));
+    const savedById = new Map(savedTabs.map(tab => [tab.id, tab]));
+    const merged = [];
+
+    currentTabs.forEach(current => {
+        if (!current.persisted) {
+            merged.push(current);
+            return;
+        }
+
+        const saved = savedById.get(current.id);
+        if (!saved) {
+            if (isTabDirty(current)) {
+                merged.push({ ...current, origin: 'local', persisted: false });
+            }
+            return;
+        }
+
+        merged.push(isTabDirty(current) ? current : saved);
+    });
+
+    savedTabs.forEach(saved => {
+        if (!currentById.has(saved.id)) {
+            merged.push(saved);
+        }
+    });
+
+    return merged;
+};
+
 const clearLegacyScheduleStorage = () => {
     [
         STORAGE_KEYS.lastSchedule,
@@ -443,6 +476,50 @@ const Display = () => {
         };
     }, [initialUrlData]); // Only run on mount; initialUrlData is stable
 
+    // Keep tabs in sync with changes saved from other browser windows. Local
+    // unsaved edits and in-memory shared-link tabs are preserved.
+    useEffect(() => {
+        if (!hasInitiallyLoaded) return;
+
+        const relevantKeys = new Set([
+            STORAGE_KEYS.scheduleTabs,
+            STORAGE_KEYS.lastSchedule,
+            STORAGE_KEYS.scheduleTitle,
+            STORAGE_KEYS.spacers,
+            STORAGE_KEYS.allowOverlap,
+        ]);
+
+        const handleStorage = (event) => {
+            if (event.storageArea && event.storageArea !== localStorage) return;
+            if (event.key !== null && !relevantKeys.has(event.key)) return;
+
+            const local = readLocalTabs();
+            const savedTabs = local.tabs.map(tab => makeTab(tab, {
+                origin: 'local',
+                persisted: true,
+            }));
+            const mergedTabs = mergeTabsWithSavedTabs(tabs, savedTabs);
+            if (mergedTabs.length === 0) return;
+
+            const nextActiveId = mergedTabs.some(tab => tab.id === activeTabId)
+                ? activeTabId
+                : (mergedTabs.some(tab => tab.id === local.activeTabId)
+                    ? local.activeTabId
+                    : mergedTabs[0].id);
+
+            setTabs(mergedTabs);
+            setActiveTabId(nextActiveId);
+            if (pendingCloseTabId && !mergedTabs.some(tab => tab.id === pendingCloseTabId)) {
+                setPendingCloseTabId(null);
+            }
+            setEditingSpacerId(null);
+            setIsSpacerModalOpen(false);
+        };
+
+        window.addEventListener('storage', handleStorage);
+        return () => window.removeEventListener('storage', handleStorage);
+    }, [hasInitiallyLoaded, tabs, activeTabId, pendingCloseTabId]);
+
     // Manual save function to save the active tab and all tab metadata to localStorage
     const handleManualSave = () => {
         if (!activeTab) return;
@@ -615,26 +692,15 @@ const Display = () => {
         persistTabsToStorage(updatedTabs, newTab.id);
     };
 
-    const handleRequestCloseTab = (tabId) => {
-        if (!tabs.some(tab => tab.id === tabId)) return;
-        setPendingCloseTabId(tabId);
-    };
-
-    const handleCancelCloseTab = () => {
-        setPendingCloseTabId(null);
-    };
-
-    const handleConfirmCloseTab = () => {
-        if (!pendingCloseTabId) return;
-
-        const closingIndex = tabs.findIndex(tab => tab.id === pendingCloseTabId);
+    const performCloseTab = (tabId) => {
+        const closingIndex = tabs.findIndex(tab => tab.id === tabId);
         if (closingIndex === -1) {
             setPendingCloseTabId(null);
             return;
         }
         const closingTab = tabs[closingIndex];
 
-        let remainingTabs = tabs.filter(tab => tab.id !== pendingCloseTabId);
+        let remainingTabs = tabs.filter(tab => tab.id !== tabId);
         if (remainingTabs.length === 0) {
             // Keep the app usable with a fresh empty tab when the last one closes.
             remainingTabs = [makeTab({
@@ -674,10 +740,16 @@ const Display = () => {
             } else {
                 clearLegacyScheduleStorage();
             }
-        } else if (localStorage.getItem(STORAGE_KEYS.scheduleTabs) !== null) {
+        } else {
             // Closing an in-memory shared tab may change which saved tab is
             // active; only update the persisted tab metadata in that case.
-            persistTabsToStorage(remainingTabs, nextActiveId);
+            try {
+                if (localStorage.getItem(STORAGE_KEYS.scheduleTabs) !== null) {
+                    persistTabsToStorage(remainingTabs, nextActiveId);
+                }
+            } catch (error) {
+                console.warn('Failed to update schedule tabs in localStorage:', error);
+            }
         }
 
         setTabs(remainingTabs);
@@ -687,6 +759,27 @@ const Display = () => {
         setShowOverlapWarning(false);
         setEditingSpacerId(null);
         setIsSpacerModalOpen(false);
+    };
+
+    const handleRequestCloseTab = (tabId) => {
+        const tab = tabs.find(item => item.id === tabId);
+        if (!tab) return;
+
+        const isEmpty = tab.groups.length === 0 && tab.spacers.length === 0;
+        if (isEmpty) {
+            performCloseTab(tabId);
+            return;
+        }
+        setPendingCloseTabId(tabId);
+    };
+
+    const handleCancelCloseTab = () => {
+        setPendingCloseTabId(null);
+    };
+
+    const handleConfirmCloseTab = () => {
+        if (!pendingCloseTabId) return;
+        performCloseTab(pendingCloseTabId);
     };
 
     // Utility function to convert time string to minutes
