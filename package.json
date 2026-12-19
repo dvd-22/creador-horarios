@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "preview": "vite preview",
     "scrape": "node scripts/scraping/scrape-materias.js && node scripts/scraping/scrape-schedules.js && node scripts/scraping/convert-to-json.js",
     "scrape:materias": "node scripts/scraping/scrape-materias.js",
@@ -14,7 +16,8 @@
     "scrape:convert": "node scripts/scraping/convert-to-json.js",
     "scrape:test": "node scripts/scraping/test-scraping.js",
     "extract-professors": "node scripts/extract-professors.js",
-    "fetch-ratings": "node scripts/fetch-ratings.js"
+    "fetch-ratings": "node scripts/fetch-ratings.js",
+    "prepare": "husky"
   },
   "dependencies": {
     "axios": "^1.10.0",
@@ -24,12 +27,16 @@
     "lucide-react": "^0.469.0",
     "node-cache": "^5.1.2",
     "papaparse": "^5.5.3",
+    "prop-types": "^15.8.1",
     "puppeteer": "^24.14.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
@@ -39,13 +46,20 @@
     "eslint-plugin-react-hooks": "^5.0.0",
     "eslint-plugin-react-refresh": "^0.4.16",
     "globals": "^15.13.0",
+    "husky": "^9.1.7",
+    "jsdom": "^31.3.0",
+    "lint-staged": "^16.4.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "typescript": "^6.0.3",
-    "vite": "^6.0.3"
+    "vite": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
     "esbuild@0.25.6": true,
     "puppeteer@24.14.0": true
+  },
+  "lint-staged": {
+    "*.{js,jsx}": "eslint"
   }
 }

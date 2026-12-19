@@ -1,4 +1,5 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const ResizablePanels = ({
@@ -212,6 +213,22 @@ const ResizablePanels = ({
             )}
         </div>
     );
+};
+
+ResizablePanels.propTypes = {
+    leftPanel: PropTypes.node,
+    centerPanel: PropTypes.node,
+    rightPanel: PropTypes.node,
+    defaultLeftWidth: PropTypes.number,
+    defaultRightWidth: PropTypes.number,
+    minLeftWidth: PropTypes.number,
+    maxLeftWidth: PropTypes.number,
+    minRightWidth: PropTypes.number,
+    maxRightWidth: PropTypes.number,
+    minCenterWidth: PropTypes.number,
+    collapseThreshold: PropTypes.number,
+    className: PropTypes.string,
+    onUncollapseLeft: PropTypes.func,
 };
 
 export default ResizablePanels;

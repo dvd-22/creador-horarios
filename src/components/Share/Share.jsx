@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { useState } from "react";
+import PropTypes from "prop-types";
 import { Share2, Check } from "lucide-react";
 
 const isShareSupported = !!(
@@ -82,3 +83,9 @@ export function ShareBtn({ title, showDisclaimer, showDownloadModal }) {
     </button>
   );
 }
+
+ShareBtn.propTypes = {
+  title: PropTypes.string,
+  showDisclaimer: PropTypes.func,
+  showDownloadModal: PropTypes.func,
+};

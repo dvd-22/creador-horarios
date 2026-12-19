@@ -27,6 +27,7 @@ const removeSpecialChars = (name) => {
 	return name
 		.normalize("NFD")
 		.replace(
+			// eslint-disable-next-line no-misleading-character-class -- combining marks are intentional for NFD accent stripping
 			/([^n\u0300-\u036f]|n(?!\u0303(?![\u0300-\u036f])))[\u0300-\u036f]+/gi,
 			"$1"
 		)

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, X, ChevronDown, ChevronUp } from 'lucide-react';
+import PropTypes from 'prop-types';
+import { Menu, X } from 'lucide-react';
 import ResizablePanels from './ResizablePanels';
 
 const ResponsiveDisplay = ({
@@ -14,7 +15,6 @@ const ResponsiveDisplay = ({
 }) => {
     const [isMobile, setIsMobile] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const [isSubjectsVisible, setIsSubjectsVisible] = useState(false);
     const [isSubjectsPanelOpen, setIsSubjectsPanelOpen] = useState(false);
 
     // Expose setIsMenuOpen through callback
@@ -181,6 +181,17 @@ const ResponsiveDisplay = ({
             </div>
         </div>
     );
+};
+
+ResponsiveDisplay.propTypes = {
+    scheduleSelectorPanel: PropTypes.element,
+    scheduleViewerPanel: PropTypes.element,
+    selectedGroupsPanel: PropTypes.element,
+    overlapTogglePanel: PropTypes.node,
+    scheduleRef: PropTypes.object,
+    onOpenMobileMenu: PropTypes.func,
+    onUncollapseLeftPanel: PropTypes.func,
+    onCloseRightPanel: PropTypes.func,
 };
 
 export default ResponsiveDisplay;

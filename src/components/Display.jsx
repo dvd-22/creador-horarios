@@ -1,15 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import PropTypes from 'prop-types';
 import ScheduleSelector from './ScheduleSelector';
 import ExportLayout from './ExportLayout';
 import ScheduleViewer from './ScheduleViewer';
 import SelectedGroupsPanel from './SelectedGroupsPanel';
-import ResizablePanels from './ResizablePanels';
 import ResponsiveDisplay from './ResponsiveDisplay';
 import SpacerModal from './SpacerModal';
 import { saveScheduleAsPng, DAY_MAP_SHORT_TO_LONG, DAY_MAP_SHORT_TO_FULL } from '../utils/scheduleUtils';
 import SavePopup from './SavePopup';
 import { MajorProvider } from '../contexts/MajorContext';
 import { encodeScheduleToURL, decodeScheduleFromURL } from '../utils/urlEncoder';
+import {
+    readArrayFromStorage,
+    readLocalSchedule,
+    serializeScheduleState,
+    buildComparableSchedule,
+} from '../utils/scheduleStorage';
 
 // Function to load full group data from JSON files
 const loadGroupData = async (majorId, studyPlanId, groupId) => {
@@ -102,6 +108,11 @@ const CustomAlert = ({ message, onClose }) => (
     </div>
 );
 
+CustomAlert.propTypes = {
+    message: PropTypes.string,
+    onClose: PropTypes.func,
+};
+
 const SuccessAlert = ({ message, onClose }) => (
     <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-[60] w-[90%] max-w-md bg-green-900/80 border border-green-500 text-white px-5 py-4 rounded-lg shadow-xl backdrop-blur-sm">
         <div className="flex items-center">
@@ -126,6 +137,11 @@ const SuccessAlert = ({ message, onClose }) => (
     </div>
 );
 
+SuccessAlert.propTypes = {
+    message: PropTypes.string,
+    onClose: PropTypes.func,
+};
+
 const OverlapToggle = ({ checked, onChange }) => (
     <div className="flex items-center space-x-2 px-4 py-2 bg-gray-800 border-t border-gray-700">
         <div className="flex items-center">
@@ -143,80 +159,58 @@ const OverlapToggle = ({ checked, onChange }) => (
     </div>
 );
 
+OverlapToggle.propTypes = {
+    checked: PropTypes.bool,
+    onChange: PropTypes.func,
+};
+
 const Display = () => {
-    // Load selectedGroups from localStorage on initialization
+    // Decode the URL hash once so every initializer sees the same data and
+    // shared links are authoritative (they never fall back to localStorage).
+    const [initialUrlData] = useState(() => {
+        const hash = window.location.hash.substring(1);
+        if (!hash) return null;
+        try {
+            return decodeScheduleFromURL(hash);
+        } catch (error) {
+            console.warn('Failed to load schedule from URL:', error);
+            return null;
+        }
+    });
+
     const [selectedGroups, setSelectedGroups] = useState([]);
     const [spacers, setSpacers] = useState(() => {
-        // First, try to load from URL hash
-        const hash = window.location.hash.substring(1);
-        if (hash) {
-            try {
-                const scheduleData = decodeScheduleFromURL(hash);
-                if (scheduleData && scheduleData.spacers && Array.isArray(scheduleData.spacers)) {
-                    return scheduleData.spacers;
-                }
-                // If URL exists but has no spacers, return empty array (don't use localStorage)
-                return [];
-            } catch (error) {
-                console.warn('Failed to load spacers from URL:', error);
-            }
+        if (initialUrlData) {
+            return Array.isArray(initialUrlData.spacers) ? initialUrlData.spacers : [];
         }
 
-        // Only use localStorage if there's no URL hash
-        try {
-            const saved = localStorage.getItem('spacers');
-            return saved ? JSON.parse(saved) : [];
-        } catch {
-            return [];
-        }
+        return readArrayFromStorage('spacers');
     });
     const [isLoadingFromURL, setIsLoadingFromURL] = useState(false);
     const [hasInitiallyLoaded, setHasInitiallyLoaded] = useState(false);
     const [conflictAlert, setConflictAlert] = useState(null);
     const [successAlert, setSuccessAlert] = useState(null);
     const [scheduleTitle, setScheduleTitle] = useState(() => {
-        // First, try to load from URL hash
-        const hash = window.location.hash.substring(1);
-        if (hash) {
-            try {
-                const scheduleData = decodeScheduleFromURL(hash);
-                if (scheduleData && scheduleData.title) {
-                    return scheduleData.title;
-                }
-            } catch (error) {
-                console.warn('Failed to load title from URL:', error);
-            }
+        if (initialUrlData) {
+            return initialUrlData.title || 'Mi horario';
         }
 
-        // Fallback to localStorage
         try {
-            const savedTitle = localStorage.getItem('scheduleTitle');
-            return savedTitle || 'Mi horario';
+            return localStorage.getItem('scheduleTitle') || 'Mi horario';
         } catch (error) {
             console.warn('Failed to load schedule title from localStorage:', error);
             return 'Mi horario';
         }
     });
     const [showSavePopup, setShowSavePopup] = useState(false);
-    const [savePopupMessage, setSavePopupMessage] = useState('');
     const [allowOverlap, setAllowOverlap] = useState(() => {
-        // First, try to load from URL hash
-        const hash = window.location.hash.substring(1);
-        if (hash) {
-            try {
-                const scheduleData = decodeScheduleFromURL(hash);
-                if (scheduleData && scheduleData.allowOverlap !== undefined) {
-                    return scheduleData.allowOverlap;
-                }
-            } catch (error) {
-                console.warn('Failed to load allowOverlap from URL:', error);
-            }
+        if (initialUrlData) {
+            return initialUrlData.allowOverlap === true;
         }
 
-        // Fallback to localStorage
         try {
             const saved = localStorage.getItem('allowOverlap');
-            return saved ? JSON.parse(saved) : false;
+            return saved ? JSON.parse(saved) === true : false;
         } catch {
             return false;
         }
@@ -225,6 +219,12 @@ const Display = () => {
     const [editingSpacerId, setEditingSpacerId] = useState(null);
     const [isSpacerModalOpen, setIsSpacerModalOpen] = useState(false);
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    // Baseline of what is currently persisted (or was loaded at startup).
+    const [savedScheduleState, setSavedScheduleState] = useState(null);
+    // Whether the current schedule came from localStorage ('local') or a
+    // shared URL ('url'). Used to avoid touching the user's saved copy when
+    // they are only viewing someone else's shared schedule.
+    const [scheduleOrigin, setScheduleOrigin] = useState(null);
     const scheduleRef = useRef(null);
     const exportRef = useRef(null);
     const revealGroupRef = useRef(null);
@@ -232,94 +232,153 @@ const Display = () => {
     const uncollapseLeftPanelRef = useRef(null);
     const closeRightPanelRef = useRef(null);
 
-    // Load groups from URL on mount
+    // Load the initial schedule from the URL hash or localStorage.
     useEffect(() => {
-        const loadFromURL = async () => {
+        let cancelled = false;
+
+        const applyInitialSchedule = ({ groups, spacers: spacerList, title, overlap }, origin) => {
+            if (cancelled) return;
+
+            setSelectedGroups(groups);
+            setSpacers(spacerList);
+            setScheduleTitle(title);
+            setAllowOverlap(overlap);
+            setSavedScheduleState({
+                selectedGroups: groups,
+                spacers: spacerList,
+                scheduleTitle: title,
+                allowOverlap: overlap,
+            });
+            setScheduleOrigin(origin);
+            setHasUnsavedChanges(false);
+            setHasInitiallyLoaded(true);
+        };
+
+        const applyLocalSchedule = () => {
+            applyInitialSchedule(readLocalSchedule(), 'local');
+        };
+
+        const loadInitialSchedule = async () => {
             const hash = window.location.hash.substring(1);
-            if (hash) {
-                setIsLoadingFromURL(true);
-                try {
-                    const scheduleData = decodeScheduleFromURL(hash);
-                    if (scheduleData && scheduleData.groups && Array.isArray(scheduleData.groups)) {
-                        // Load full group data for each minimal group
-                        const fullGroups = await Promise.all(
-                            scheduleData.groups.map(minimalGroup =>
-                                loadGroupData(minimalGroup.majorId, minimalGroup.studyPlanId, minimalGroup.group)
-                            )
-                        );
-                        // Filter out any null results (groups that couldn't be loaded)
-                        const validGroups = fullGroups.filter(g => g !== null);
-                        setSelectedGroups(validGroups);
 
-                        // Load spacers from URL
-                        if (scheduleData.spacers && Array.isArray(scheduleData.spacers)) {
-                            setSpacers(scheduleData.spacers);
-                        }
+            // No hash (or an invalid one): use the locally saved schedule.
+            if (!hash || !initialUrlData) {
+                applyLocalSchedule();
+                return;
+            }
 
-                        // Load allowOverlap from URL
-                        if (scheduleData.allowOverlap !== undefined) {
-                            setAllowOverlap(scheduleData.allowOverlap);
-                        }
-
-                        setHasInitiallyLoaded(true);
-                    }
-                } catch (error) {
-                    console.warn('Failed to load schedule from URL:', error);
-                    // Fallback to localStorage
-                    try {
-                        const savedGroups = localStorage.getItem('lastSchedule');
-                        if (savedGroups) {
-                            setSelectedGroups(JSON.parse(savedGroups));
-                        }
-                    } catch (e) {
-                        console.warn('Failed to load from localStorage:', e);
-                    }
-                    setHasInitiallyLoaded(true);
-                } finally {
-                    setIsLoadingFromURL(false);
+            setIsLoadingFromURL(true);
+            try {
+                if (!Array.isArray(initialUrlData.groups)) {
+                    applyLocalSchedule();
+                    return;
                 }
-            } else {
-                // No URL hash, load from localStorage
-                try {
-                    const savedGroups = localStorage.getItem('lastSchedule');
-                    if (savedGroups) {
-                        setSelectedGroups(JSON.parse(savedGroups));
-                    }
-                } catch (error) {
-                    console.warn('Failed to load from localStorage:', error);
-                }
-                setHasInitiallyLoaded(true);
+
+                // Rebuild full group data from the minimal URL payload.
+                const fullGroups = await Promise.all(
+                    initialUrlData.groups.map(minimalGroup =>
+                        loadGroupData(minimalGroup.majorId, minimalGroup.studyPlanId, minimalGroup.group)
+                    )
+                );
+
+                const urlSchedule = {
+                    groups: fullGroups.filter(g => g !== null),
+                    spacers: Array.isArray(initialUrlData.spacers) ? initialUrlData.spacers : [],
+                    title: initialUrlData.title || 'Mi horario',
+                    overlap: initialUrlData.allowOverlap === true,
+                };
+
+                // The URL hash is also written automatically for local
+                // schedules. If it matches the local saved copy, treat it as
+                // this browser's own schedule; otherwise it's a shared link
+                // and must not touch the viewer's saved data.
+                const localSchedule = readLocalSchedule();
+                const matchesLocal = buildComparableSchedule(urlSchedule) === buildComparableSchedule({
+                    groups: localSchedule.groups,
+                    spacers: localSchedule.spacers,
+                    title: localSchedule.title,
+                    overlap: localSchedule.overlap,
+                });
+
+                applyInitialSchedule(urlSchedule, matchesLocal ? 'local' : 'url');
+            } catch (error) {
+                console.warn('Failed to load schedule from URL:', error);
+                applyLocalSchedule();
+            } finally {
+                if (!cancelled) setIsLoadingFromURL(false);
             }
         };
 
-        loadFromURL();
-    }, []); // Only run on mount
+        loadInitialSchedule();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [initialUrlData]); // Only run on mount; initialUrlData is stable
 
     // Manual save function to save to localStorage
     const handleManualSave = () => {
+        const previousValues = {};
+        const values = {
+            lastSchedule: JSON.stringify(selectedGroups),
+            scheduleTitle,
+            spacers: JSON.stringify(spacers),
+            allowOverlap: JSON.stringify(allowOverlap),
+        };
+
         try {
-            localStorage.setItem('lastSchedule', JSON.stringify(selectedGroups));
-            localStorage.setItem('scheduleTitle', scheduleTitle);
-            localStorage.setItem('spacers', JSON.stringify(spacers));
-            localStorage.setItem('allowOverlap', JSON.stringify(allowOverlap));
+            // Remember the old values so a partial write can be rolled back.
+            Object.keys(values).forEach(key => {
+                previousValues[key] = localStorage.getItem(key);
+            });
+
+            Object.entries(values).forEach(([key, value]) => {
+                localStorage.setItem(key, value);
+            });
+
+            setSavedScheduleState({
+                selectedGroups,
+                spacers,
+                scheduleTitle,
+                allowOverlap,
+            });
+            setScheduleOrigin('local');
             setHasUnsavedChanges(false);
             setSuccessAlert('Horario guardado');
             // Auto-dismiss after 3 seconds
             setTimeout(() => setSuccessAlert(null), 3000);
         } catch (error) {
+            // Best-effort rollback so we never leave a half-written schedule.
+            Object.entries(previousValues).forEach(([key, oldValue]) => {
+                try {
+                    if (oldValue === null) {
+                        localStorage.removeItem(key);
+                    } else {
+                        localStorage.setItem(key, oldValue);
+                    }
+                } catch {
+                    // Ignore rollback failures.
+                }
+            });
             console.warn('Failed to save schedule to localStorage:', error);
             setConflictAlert('Error al guardar el horario');
         }
     };
 
-    // Track changes to mark as unsaved
+    // Compare the current schedule with the last loaded/saved baseline.
     useEffect(() => {
-        // Don't mark as unsaved while loading from URL or before initial load is complete
-        if (isLoadingFromURL || !hasInitiallyLoaded) return;
+        if (!hasInitiallyLoaded || !savedScheduleState) return;
 
-        // Mark as unsaved whenever schedule data changes
-        setHasUnsavedChanges(true);
-    }, [selectedGroups, spacers, scheduleTitle, isLoadingFromURL, hasInitiallyLoaded]);
+        const currentSnapshot = serializeScheduleState(selectedGroups, spacers, scheduleTitle, allowOverlap);
+        const savedSnapshot = serializeScheduleState(
+            savedScheduleState.selectedGroups,
+            savedScheduleState.spacers,
+            savedScheduleState.scheduleTitle,
+            savedScheduleState.allowOverlap
+        );
+
+        setHasUnsavedChanges(currentSnapshot !== savedSnapshot);
+    }, [selectedGroups, spacers, scheduleTitle, allowOverlap, hasInitiallyLoaded, savedScheduleState]);
 
     // Warn before leaving page with unsaved changes
     useEffect(() => {
@@ -354,10 +413,45 @@ const Display = () => {
                 console.warn('Failed to update URL:', error);
             }
         } else {
-            // Clear hash if no groups selected
-            window.history.replaceState(null, '', window.location.pathname);
+            // Clear hash if no groups selected, preserving query params
+            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
         }
     }, [selectedGroups, spacers, scheduleTitle, allowOverlap, isLoadingFromURL, hasInitiallyLoaded]);
+
+    // Remove the saved copy of a collection when it becomes empty. This only
+    // touches localStorage when the current schedule belongs to this browser;
+    // a shared URL must never delete the viewer's own saved schedule.
+    const forgetSavedGroups = () => {
+        if (scheduleOrigin === 'local') {
+            try {
+                localStorage.removeItem('lastSchedule');
+            } catch (error) {
+                console.warn('Failed to remove saved schedule from localStorage:', error);
+            }
+        }
+        setSavedScheduleState(prev => prev ? { ...prev, selectedGroups: [] } : prev);
+    };
+
+    const forgetSavedSpacers = () => {
+        if (scheduleOrigin === 'local') {
+            try {
+                localStorage.removeItem('spacers');
+            } catch (error) {
+                console.warn('Failed to remove saved spacers from localStorage:', error);
+            }
+        }
+        setSavedScheduleState(prev => prev ? { ...prev, spacers: [] } : prev);
+    };
+
+    const handleClearSchedule = () => {
+        setSelectedGroups([]);
+        setSpacers([]);
+        setEditingSpacerId(null);
+        setIsSpacerModalOpen(false);
+        setConflictAlert(null);
+        forgetSavedGroups();
+        forgetSavedSpacers();
+    };
 
     // Utility function to convert time string to minutes
     const timeToMinutes = (time) => {
@@ -625,12 +719,19 @@ const Display = () => {
         );
 
         if (isSelected) {
-            setSelectedGroups(prev => prev.filter(g =>
+            const updatedGroups = selectedGroups.filter(g =>
                 !(g.semester === semester &&
                     g.subject === subject &&
                     g.group === group)
-            ));
+            );
+
+            setSelectedGroups(updatedGroups);
             setConflictAlert(null);
+
+            if (updatedGroups.length === 0) {
+                forgetSavedGroups();
+            }
+
             return;
         }
 
@@ -790,10 +891,12 @@ const Display = () => {
     };
 
     const handleSpacerDelete = (spacerId) => {
-        setSpacers(prev => {
-            const updated = prev.filter(s => s.id !== spacerId);
-            return updated;
-        });
+        const updatedSpacers = spacers.filter(s => s.id !== spacerId);
+        setSpacers(updatedSpacers);
+
+        if (updatedSpacers.length === 0) {
+            forgetSavedSpacers();
+        }
     };
 
     const handleEditSpacer = (spacerId) => {
@@ -1024,6 +1127,15 @@ const Display = () => {
         setAllowOverlap(false);
         setShowOverlapWarning(false);
 
+        // If a whole collection was removed, drop its saved copy so it does
+        // not come back on reload.
+        if (groupsToKeep.length === 0) {
+            forgetSavedGroups();
+        }
+        if (spacersToKeep.length === 0) {
+            forgetSavedSpacers();
+        }
+
         // Show alert with removed groups
         if (conflicts.size > 0) {
             const removedGroups = Array.from(conflicts).join(', ');
@@ -1137,6 +1249,8 @@ const Display = () => {
                             onRemoveGroup={handleGroupSelect}
                             onSaveSchedule={handleSaveSchedule}
                             onManualSave={handleManualSave}
+                            onClearSchedule={handleClearSchedule}
+                            isLocalSchedule={scheduleOrigin === 'local'}
                             setShowSavePopup={setShowSavePopup}
                             scheduleTitle={scheduleTitle}
                             onTitleChange={handleTitleChange}

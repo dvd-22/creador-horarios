@@ -1,10 +1,5 @@
 import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
 import Papa from "papaparse";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const MAJORS = [
 	"actuaria",
@@ -91,7 +86,7 @@ function convertCsvToJson(major) {
 						horario: row.horarios.trim(),
 						dias: dias.map((d) => d.dias).filter(Boolean),
 					});
-				} catch (e) {
+				} catch {
 					console.warn(
 						`Warning: Could not parse dias for ${row.nombre}: ${row.dias}`
 					);
@@ -130,7 +125,7 @@ function convertCsvToJson(major) {
 					existingAssistant.dias = [
 						...new Set([...existingAssistant.dias, ...diasList]),
 					];
-				} catch (e) {
+				} catch {
 					console.warn(
 						`Warning: Could not parse dias-ayudantes for ${assistantName}: ${row["dias-ayudantes"]}`
 					);

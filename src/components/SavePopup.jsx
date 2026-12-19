@@ -1,4 +1,4 @@
-import React from 'react';
+import PropTypes from 'prop-types';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -79,6 +79,10 @@ const SavePopup = ({ onClose }) => {
         </div>,
         document.body
     );
+};
+
+SavePopup.propTypes = {
+    onClose: PropTypes.func,
 };
 
 export default SavePopup;

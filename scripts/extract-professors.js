@@ -43,13 +43,13 @@ const extractProfessors = () => {
 				const data = JSON.parse(fs.readFileSync(filePath, "utf8"));
 
 				// Navigate through your data structure
-				Object.entries(data).forEach(([semester, subjects]) => {
+				Object.entries(data).forEach(([, subjects]) => {
 					if (subjects && typeof subjects === "object") {
 						Object.entries(subjects).forEach(
-							([subjectKey, groups]) => {
+							([, groups]) => {
 								if (groups && typeof groups === "object") {
 									Object.entries(groups).forEach(
-										([groupKey, groupData]) => {
+										([, groupData]) => {
 											// Extract professor name
 											if (groupData?.profesor?.nombre) {
 												professorSet.add(

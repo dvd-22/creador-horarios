@@ -1,4 +1,5 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import { createContext, useState, useContext, useEffect } from 'react';
+import PropTypes from 'prop-types';
 
 const AVAILABLE_MAJORS = {
     'cs': {
@@ -59,6 +60,7 @@ const AVAILABLE_MAJORS = {
 
 const MajorContext = createContext();
 
+// eslint-disable-next-line react-refresh/only-export-components -- hook is intentionally colocated with its provider
 export const useMajorContext = () => useContext(MajorContext);
 
 export const MajorProvider = ({ children }) => {
@@ -189,4 +191,8 @@ export const MajorProvider = ({ children }) => {
             {children}
         </MajorContext.Provider>
     );
+};
+
+MajorProvider.propTypes = {
+    children: PropTypes.node,
 };
