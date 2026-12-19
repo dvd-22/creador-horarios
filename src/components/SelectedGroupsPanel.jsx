@@ -14,6 +14,7 @@ import {
 import ProfessorRating from "./ProfessorRating";
 import { professorRatingService } from "../services/professorRatingService";
 import { ShareBtn } from "./Share/Share";
+import { SCHEDULE_DELETE_WARNING } from "../utils/scheduleUtils";
 
 // Color palette that matches ScheduleViewer
 const COLOR_PALETTE = [
@@ -76,7 +77,6 @@ const SelectedGroupsPanel = ({
   onSaveSchedule,
   onManualSave,
   onClearSchedule,
-  isLocalSchedule = false,
   setShowSavePopup,
   scheduleTitle,
   onTitleChange,
@@ -601,9 +601,7 @@ const SelectedGroupsPanel = ({
                   <div className="p-4 sm:p-6">
                     <p className="text-gray-300 text-sm mb-6">
                       ¿Estás seguro de que quieres eliminar{" "}
-                      {clearItemsDescription}?
-                      {isLocalSchedule &&
-                        " También se borrará la copia guardada en este navegador."}
+                      {clearItemsDescription}? {SCHEDULE_DELETE_WARNING}
                     </p>
 
                     <div className="flex gap-3">
@@ -1254,9 +1252,7 @@ const SelectedGroupsPanel = ({
               <div className="p-4 sm:p-6">
                 <p className="text-gray-300 text-sm mb-6">
                   ¿Estás seguro de que quieres eliminar{" "}
-                  {clearItemsDescription}?
-                  {isLocalSchedule &&
-                    " También se borrará la copia guardada en este navegador."}
+                  {clearItemsDescription}? {SCHEDULE_DELETE_WARNING}
                 </p>
 
                 <div className="flex gap-3">
@@ -1289,7 +1285,6 @@ SelectedGroupsPanel.propTypes = {
   onSaveSchedule: PropTypes.func,
   onManualSave: PropTypes.func,
   onClearSchedule: PropTypes.func,
-  isLocalSchedule: PropTypes.bool,
   setShowSavePopup: PropTypes.func,
   scheduleTitle: PropTypes.string,
   onTitleChange: PropTypes.func,

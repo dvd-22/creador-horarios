@@ -7,7 +7,12 @@ import SelectedGroupsPanel from './SelectedGroupsPanel';
 import ResponsiveDisplay from './ResponsiveDisplay';
 import SpacerModal from './SpacerModal';
 import ScheduleTabs from './ScheduleTabs';
-import { saveScheduleAsPng, DAY_MAP_SHORT_TO_LONG, DAY_MAP_SHORT_TO_FULL } from '../utils/scheduleUtils';
+import {
+    saveScheduleAsPng,
+    DAY_MAP_SHORT_TO_LONG,
+    DAY_MAP_SHORT_TO_FULL,
+    SCHEDULE_DELETE_WARNING,
+} from '../utils/scheduleUtils';
 import SavePopup from './SavePopup';
 import { MajorProvider } from '../contexts/MajorContext';
 import { encodeScheduleToURL, decodeScheduleFromURL } from '../utils/urlEncoder';
@@ -253,6 +258,32 @@ const persistTabsToStorage = (tabs, activeTabId) => {
     }
 };
 
+const clearLegacyScheduleStorage = () => {
+    [
+        STORAGE_KEYS.lastSchedule,
+        STORAGE_KEYS.spacers,
+        STORAGE_KEYS.scheduleTitle,
+        STORAGE_KEYS.allowOverlap,
+    ].forEach(key => {
+        try {
+            localStorage.removeItem(key);
+        } catch (error) {
+            console.warn('Failed to remove legacy schedule data from localStorage:', error);
+        }
+    });
+};
+
+const writeLegacyScheduleMirror = ({ groups, spacers, title, overlap }) => {
+    try {
+        localStorage.setItem(STORAGE_KEYS.lastSchedule, JSON.stringify(groups));
+        localStorage.setItem(STORAGE_KEYS.spacers, JSON.stringify(spacers));
+        localStorage.setItem(STORAGE_KEYS.scheduleTitle, title);
+        localStorage.setItem(STORAGE_KEYS.allowOverlap, JSON.stringify(overlap));
+    } catch (error) {
+        console.warn('Failed to update legacy schedule data in localStorage:', error);
+    }
+};
+
 const Display = () => {
     // Decode the URL hash once so every initializer sees the same data and
     // shared links are authoritative (they never fall back to localStorage).
@@ -277,6 +308,7 @@ const Display = () => {
     const [showOverlapWarning, setShowOverlapWarning] = useState(false);
     const [editingSpacerId, setEditingSpacerId] = useState(null);
     const [isSpacerModalOpen, setIsSpacerModalOpen] = useState(false);
+    const [pendingCloseTabId, setPendingCloseTabId] = useState(null);
     const scheduleRef = useRef(null);
     const exportRef = useRef(null);
     const revealGroupRef = useRef(null);
@@ -297,7 +329,9 @@ const Display = () => {
     const allowOverlap = activeTab ? activeTab.overlap : false;
     // 'local' tabs belong to this browser; 'url' tabs came from a shared link
     // and must not touch localStorage until the user explicitly saves them.
-    const scheduleOrigin = activeTab ? activeTab.origin : 'local';
+    const pendingCloseTab = pendingCloseTabId
+        ? tabs.find(tab => tab.id === pendingCloseTabId) || null
+        : null;
     const hasAnyUnsavedChanges = tabs.some(isTabDirty);
 
     // Load the initial tabs, then apply the URL hash (if any). A shared link
@@ -579,6 +613,80 @@ const Display = () => {
         setEditingSpacerId(null);
         setIsSpacerModalOpen(false);
         persistTabsToStorage(updatedTabs, newTab.id);
+    };
+
+    const handleRequestCloseTab = (tabId) => {
+        if (!tabs.some(tab => tab.id === tabId)) return;
+        setPendingCloseTabId(tabId);
+    };
+
+    const handleCancelCloseTab = () => {
+        setPendingCloseTabId(null);
+    };
+
+    const handleConfirmCloseTab = () => {
+        if (!pendingCloseTabId) return;
+
+        const closingIndex = tabs.findIndex(tab => tab.id === pendingCloseTabId);
+        if (closingIndex === -1) {
+            setPendingCloseTabId(null);
+            return;
+        }
+        const closingTab = tabs[closingIndex];
+
+        let remainingTabs = tabs.filter(tab => tab.id !== pendingCloseTabId);
+        if (remainingTabs.length === 0) {
+            // Keep the app usable with a fresh empty tab when the last one closes.
+            remainingTabs = [makeTab({
+                id: generateTabId(),
+                title: DEFAULT_SCHEDULE_TITLE,
+                groups: [],
+                spacers: [],
+                overlap: false,
+            })];
+        }
+
+        const activeStillExists = remainingTabs.some(tab => tab.id === activeTabId);
+        const nextActiveTab = activeStillExists
+            ? remainingTabs.find(tab => tab.id === activeTabId)
+            : remainingTabs[Math.min(closingIndex, remainingTabs.length - 1)];
+        const nextActiveId = nextActiveTab.id;
+
+        if (closingTab.persisted) {
+            try {
+                const serialized = serializePersistedTabs(remainingTabs, nextActiveId);
+                if (serialized !== null) {
+                    localStorage.setItem(STORAGE_KEYS.scheduleTabs, serialized);
+                } else {
+                    localStorage.removeItem(STORAGE_KEYS.scheduleTabs);
+                }
+            } catch (error) {
+                console.warn('Failed to save schedule tabs to localStorage:', error);
+            }
+
+            // Keep the single-schedule mirror in sync with the surviving saved
+            // tab, or clear it when no saved tabs remain.
+            const persistedRemaining = remainingTabs.filter(tab => tab.persisted);
+            const activePersistedTab = persistedRemaining.find(tab => tab.id === nextActiveId);
+            const mirrorTab = activePersistedTab || persistedRemaining[0] || null;
+            if (mirrorTab) {
+                writeLegacyScheduleMirror(mirrorTab.saved);
+            } else {
+                clearLegacyScheduleStorage();
+            }
+        } else if (localStorage.getItem(STORAGE_KEYS.scheduleTabs) !== null) {
+            // Closing an in-memory shared tab may change which saved tab is
+            // active; only update the persisted tab metadata in that case.
+            persistTabsToStorage(remainingTabs, nextActiveId);
+        }
+
+        setTabs(remainingTabs);
+        setActiveTabId(nextActiveId);
+        setPendingCloseTabId(null);
+        setConflictAlert(null);
+        setShowOverlapWarning(false);
+        setEditingSpacerId(null);
+        setIsSpacerModalOpen(false);
     };
 
     // Utility function to convert time string to minutes
@@ -1287,6 +1395,50 @@ const Display = () => {
                         onClose={() => setSuccessAlert(null)}
                     />
                 )}
+                {pendingCloseTab && (
+                    <div
+                        className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[70] p-3"
+                        onClick={handleCancelCloseTab}
+                    >
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="close-tab-dialog-title"
+                            className="bg-gray-800 rounded-lg shadow-xl w-full max-w-md border border-gray-700"
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <div className="p-4 sm:p-6 border-b border-gray-700">
+                                <h2
+                                    id="close-tab-dialog-title"
+                                    className="text-lg sm:text-xl font-semibold text-gray-100"
+                                >
+                                    Cerrar horario
+                                </h2>
+                            </div>
+                            <div className="p-4 sm:p-6">
+                                <p className="text-gray-300 text-sm mb-6">
+                                    ¿Estás seguro de que quieres cerrar el horario{" "}
+                                    &quot;{pendingCloseTab.title || DEFAULT_SCHEDULE_TITLE}&quot;?{" "}
+                                    {SCHEDULE_DELETE_WARNING}
+                                </p>
+                                <div className="flex gap-3">
+                                    <button
+                                        onClick={handleCancelCloseTab}
+                                        className="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2 px-4 rounded-lg transition-colors"
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        onClick={handleConfirmCloseTab}
+                                        className="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-lg transition-colors"
+                                    >
+                                        Cerrar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
                 {showOverlapWarning && (
                     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60]">
                         <div className="bg-gray-800 rounded-lg p-6 max-w-md mx-4 border border-gray-700 shadow-xl">
@@ -1379,7 +1531,6 @@ const Display = () => {
                             onSaveSchedule={handleSaveSchedule}
                             onManualSave={handleManualSave}
                             onClearSchedule={handleClearSchedule}
-                            isLocalSchedule={scheduleOrigin === 'local'}
                             setShowSavePopup={setShowSavePopup}
                             scheduleTitle={scheduleTitle}
                             onTitleChange={handleTitleChange}
@@ -1418,6 +1569,7 @@ const Display = () => {
                             activeTabId={activeTabId}
                             onSelectTab={handleTabSelect}
                             onAddTab={handleAddTab}
+                            onRequestCloseTab={handleRequestCloseTab}
                             isTabDirty={isTabDirty}
                         />
                     }
