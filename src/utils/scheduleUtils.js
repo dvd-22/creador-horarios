@@ -29,6 +29,9 @@ export const DAY_MAP_LONG_TO_SHORT = {
 	Sa: "S",
 };
 
+export const SCHEDULE_DELETE_WARNING =
+	"Se eliminará por completo y no se podrá recuperar a menos que hayas guardado el enlace.";
+
 /**
  * Sanitizes filename by removing invalid characters
  * @param {string} name - Original filename

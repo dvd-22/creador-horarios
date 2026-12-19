@@ -1,31 +1,32 @@
-import React, { forwardRef, useMemo } from 'react';
+import { forwardRef, useMemo, cloneElement } from 'react';
+import PropTypes from 'prop-types';
 import ProfessorRating from './ProfessorRating';
 
-const ExportLayout = forwardRef(({ selectedGroups, spacers = [], schedule }, ref) => {
-    // Color palette that matches ScheduleViewer
-    const colorPalette = [
-        'bg-blue-700/50',
-        'bg-purple-700/50',
-        'bg-green-700/50',
-        'bg-red-700/50',
-        'bg-yellow-700/50',
-        'bg-indigo-700/50',
-        'bg-pink-700/50',
-        'bg-cyan-700/50',
-        'bg-teal-700/50',
-        'bg-orange-700/50',
-        'bg-lime-700/50',
-        'bg-emerald-700/50',
-        'bg-sky-700/50',
-        'bg-violet-700/50',
-        'bg-rose-700/50',
-        'bg-amber-700/50',
-        'bg-fuchsia-700/50',
-        'bg-blue-600/50',
-        'bg-purple-600/50',
-        'bg-green-600/50'
-    ];
+// Color palette that matches ScheduleViewer
+const COLOR_PALETTE = [
+    'bg-blue-700/50',
+    'bg-purple-700/50',
+    'bg-green-700/50',
+    'bg-red-700/50',
+    'bg-yellow-700/50',
+    'bg-indigo-700/50',
+    'bg-pink-700/50',
+    'bg-cyan-700/50',
+    'bg-teal-700/50',
+    'bg-orange-700/50',
+    'bg-lime-700/50',
+    'bg-emerald-700/50',
+    'bg-sky-700/50',
+    'bg-violet-700/50',
+    'bg-rose-700/50',
+    'bg-amber-700/50',
+    'bg-fuchsia-700/50',
+    'bg-blue-600/50',
+    'bg-purple-600/50',
+    'bg-green-600/50'
+];
 
+const ExportLayout = forwardRef(({ selectedGroups, schedule }, ref) => {
     // Convert Tailwind color classes to CSS colors for color bars
     const getColorFromClass = (colorClass) => {
         const colorMap = {
@@ -58,7 +59,7 @@ const ExportLayout = forwardRef(({ selectedGroups, spacers = [], schedule }, ref
         return Object.fromEntries(
             uniqueSubjects.map((subject, index) => [
                 subject,
-                colorPalette[index % colorPalette.length]
+                COLOR_PALETTE[index % COLOR_PALETTE.length]
             ])
         );
     }, [selectedGroups]);
@@ -79,7 +80,7 @@ const ExportLayout = forwardRef(({ selectedGroups, spacers = [], schedule }, ref
         >
             <div className="flex gap-4">
                 <div className="flex-1">
-                    {React.cloneElement(schedule, { isExport: true })}
+                    {cloneElement(schedule, { isExport: true })}
                 </div>
                 <div className="w-64 bg-gray-900 p-4">
                     <h3 className="text-lg font-medium text-gray-100 mb-2">Materias Seleccionadas:</h3>
@@ -153,5 +154,10 @@ const ExportLayout = forwardRef(({ selectedGroups, spacers = [], schedule }, ref
 });
 
 ExportLayout.displayName = 'ExportLayout';
+
+ExportLayout.propTypes = {
+    selectedGroups: PropTypes.array,
+    schedule: PropTypes.element,
+};
 
 export default ExportLayout;

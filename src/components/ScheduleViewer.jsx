@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
+import PropTypes from 'prop-types';
 import { Edit2 } from 'lucide-react';
 import { DAY_MAP_SHORT_TO_LONG } from '../utils/scheduleUtils';
 
@@ -32,12 +33,7 @@ const timeToMinutes = (time) => {
   return hours * 60 + minutes;
 };
 
-const minutesToTime = (minutes) => {
-  if (minutes === null) return '';
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
-};
+const DAYS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa'];
 
 const colorPalette = [
   'bg-blue-700/50',
@@ -67,8 +63,7 @@ const hasTimeOverlap = (start1, end1, start2, end2) => {
   return start1 < end2 && start2 < end1;
 };
 
-const ScheduleViewer = ({ selectedGroups, spacers = [], onRemoveGroup, onEditSpacer, scheduleName = '', isExport = false, isMobile = false, onRevealGroup }) => {
-  const days = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa'];
+const ScheduleViewer = ({ selectedGroups, spacers = [], onEditSpacer, scheduleName = '', isExport = false, isMobile = false, onRevealGroup }) => {
   // Change from starting at hour 5 to starting at hour 7, and reduce length from 18 to 16
   const timeSlots = Array.from({ length: 16 }, (_, i) => i + 7).map(hour =>
     `${hour.toString().padStart(2, '0')}:00`
@@ -85,8 +80,6 @@ const ScheduleViewer = ({ selectedGroups, spacers = [], onRemoveGroup, onEditSpa
   }, [selectedGroups]);
 
   const occupiedSlots = useMemo(() => {
-    // Track already processed time slots to avoid duplicates
-    const processedSlots = new Map();
     const slots = [];
 
     selectedGroups.forEach(group => {
@@ -203,7 +196,7 @@ const ScheduleViewer = ({ selectedGroups, spacers = [], onRemoveGroup, onEditSpa
     const slotsByDay = {};
 
     // Initialize slot groups for each day
-    days.forEach(day => {
+    DAYS.forEach(day => {
       slotsByDay[day] = [];
     });
 
@@ -214,7 +207,7 @@ const ScheduleViewer = ({ selectedGroups, spacers = [], onRemoveGroup, onEditSpa
 
     // For each day, find overlapping slots and group them
     const result = {};
-    days.forEach(day => {
+    DAYS.forEach(day => {
       const daySlots = slotsByDay[day];
       const overlapGroups = [];
 
@@ -249,7 +242,7 @@ const ScheduleViewer = ({ selectedGroups, spacers = [], onRemoveGroup, onEditSpa
     });
 
     return result;
-  }, [occupiedSlots, days]);
+  }, [occupiedSlots]);
 
   const calculateTop = (minutes) => {
     const startOfDay = 7 * 60; // 7:00 AM in minutes
@@ -303,7 +296,7 @@ const ScheduleViewer = ({ selectedGroups, spacers = [], onRemoveGroup, onEditSpa
             {/* Days container - flex to fill remaining space */}
             <div className="flex-1 grid grid-cols-6 h-full min-h-[640px]">
               {/* Day columns */}
-              {days.map(day => (
+              {DAYS.map(day => (
                 <div key={day} className="min-w-0 flex-1 flex flex-col h-full min-h-[640px]">
                   <div className={`h-10 flex-shrink-0 text-gray-100 font-medium flex items-center justify-center bg-gray-900 border-b border-gray-700 border-l border-gray-800 sticky top-0 z-10 ${isMobile ? 'text-sm' : ''}`}>
                     {day}
@@ -452,6 +445,16 @@ const ScheduleViewer = ({ selectedGroups, spacers = [], onRemoveGroup, onEditSpa
       </div>
     </div>
   );
+};
+
+ScheduleViewer.propTypes = {
+  selectedGroups: PropTypes.array,
+  spacers: PropTypes.array,
+  onEditSpacer: PropTypes.func,
+  scheduleName: PropTypes.string,
+  isExport: PropTypes.bool,
+  isMobile: PropTypes.bool,
+  onRevealGroup: PropTypes.func,
 };
 
 export default ScheduleViewer;

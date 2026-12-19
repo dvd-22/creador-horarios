@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import { createPortal } from 'react-dom';
 import { X, Trash2, Plus } from 'lucide-react';
 
@@ -457,6 +458,14 @@ const SpacerModal = ({ isOpen, onClose, onSave, onDelete, editingSpacer = null }
         </div>,
         document.body
     );
+};
+
+SpacerModal.propTypes = {
+    isOpen: PropTypes.bool,
+    onClose: PropTypes.func,
+    onSave: PropTypes.func,
+    onDelete: PropTypes.func,
+    editingSpacer: PropTypes.object,
 };
 
 export default SpacerModal;

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react'
+import { lazy, Suspense } from 'react'
 import Display from './components/Display'
 
 const EmptyClassroomFinder = lazy(() => import('./components/EmptyClassroomFinder'))

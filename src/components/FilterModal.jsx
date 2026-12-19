@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -618,6 +619,28 @@ const FilterModal = ({ isOpen, onClose, filters, onApplyFilters }) => {
         </div>,
         document.body
     );
+};
+
+FilterModal.propTypes = {
+    isOpen: PropTypes.bool,
+    onClose: PropTypes.func,
+    filters: PropTypes.shape({
+        startTime: PropTypes.string,
+        endTime: PropTypes.string,
+        days: PropTypes.arrayOf(PropTypes.string),
+        blockedHours: PropTypes.arrayOf(
+            PropTypes.shape({
+                startTime: PropTypes.string,
+                endTime: PropTypes.string,
+            })
+        ),
+        modalities: PropTypes.arrayOf(PropTypes.string),
+        excludeAssistants: PropTypes.bool,
+        minRating: PropTypes.number,
+        maxRating: PropTypes.number,
+        includeUnrated: PropTypes.bool,
+    }),
+    onApplyFilters: PropTypes.func,
 };
 
 export default FilterModal;

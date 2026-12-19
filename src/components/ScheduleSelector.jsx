@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import { flushSync } from 'react-dom';
 import { ChevronDown, ChevronRight, Search, Filter, Plus, X } from 'lucide-react';
 import { useMajorContext } from '../contexts/MajorContext';
@@ -660,6 +661,14 @@ const ScheduleSelector = ({ onGroupSelect, selectedGroups, onRevealGroup, overla
       {overlapToggle && overlapToggle}
     </div>
   );
+};
+
+ScheduleSelector.propTypes = {
+  onGroupSelect: PropTypes.func,
+  selectedGroups: PropTypes.array,
+  onRevealGroup: PropTypes.func,
+  overlapToggle: PropTypes.node,
+  onSpacerSave: PropTypes.func,
 };
 
 export default ScheduleSelector;

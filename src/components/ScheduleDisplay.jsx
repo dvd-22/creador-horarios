@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import { useState, useRef } from 'react';
+import PropTypes from 'prop-types';
 import ScheduleSelector from './ScheduleSelector';
 import ExportLayout from './ExportLayout';
 import ScheduleViewer from './ScheduleViewer';
@@ -19,6 +20,11 @@ const CustomAlert = ({ message, onClose }) => (
         </button>
     </div>
 );
+
+CustomAlert.propTypes = {
+    message: PropTypes.string,
+    onClose: PropTypes.func,
+};
 
 const ScheduleDisplay = () => {
     const [selectedGroups, setSelectedGroups] = useState([]);

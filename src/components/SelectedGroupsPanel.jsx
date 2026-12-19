@@ -1,7 +1,7 @@
-import React, { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
+import PropTypes from "prop-types";
 import { createPortal } from "react-dom";
 import { createEvents } from "ics";
-import { useMajorContext } from "../contexts/MajorContext";
 import {
   Edit2,
   Download,
@@ -14,20 +14,31 @@ import {
 import ProfessorRating from "./ProfessorRating";
 import { professorRatingService } from "../services/professorRatingService";
 import { ShareBtn } from "./Share/Share";
+import { SCHEDULE_DELETE_WARNING } from "../utils/scheduleUtils";
 
-const GOOGLE_COLORS = {
-  LAVENDER: 1,
-  SAGE: 2,
-  GRAPE: 3,
-  FLAMINGO: 4,
-  BANANA: 5,
-  TANGERINE: 6,
-  PEACOCK: 7,
-  GRAPHITE: 8,
-  BLUEBERRY: 9,
-  BASIL: 10,
-  TOMATO: 11,
-};
+// Color palette that matches ScheduleViewer
+const COLOR_PALETTE = [
+  "bg-blue-700/50",
+  "bg-purple-700/50",
+  "bg-green-700/50",
+  "bg-red-700/50",
+  "bg-yellow-700/50",
+  "bg-indigo-700/50",
+  "bg-pink-700/50",
+  "bg-cyan-700/50",
+  "bg-teal-700/50",
+  "bg-orange-700/50",
+  "bg-lime-700/50",
+  "bg-emerald-700/50",
+  "bg-sky-700/50",
+  "bg-violet-700/50",
+  "bg-rose-700/50",
+  "bg-amber-700/50",
+  "bg-fuchsia-700/50",
+  "bg-blue-600/50",
+  "bg-purple-600/50",
+  "bg-green-600/50",
+];
 
 const parseTimeString = (timeStr) => {
   if (!timeStr || timeStr === "Horario no especificado") return null;
@@ -65,6 +76,7 @@ const SelectedGroupsPanel = ({
   onRemoveGroup,
   onSaveSchedule,
   onManualSave,
+  onClearSchedule,
   setShowSavePopup,
   scheduleTitle,
   onTitleChange,
@@ -72,12 +84,9 @@ const SelectedGroupsPanel = ({
   showOnlyHeader = false,
   showOnlySubjects = false,
   horizontal = false,
-  showSubjectsCount = false,
   hideHeader = false,
   onRevealGroup,
 }) => {
-  const { availableMajors } = useMajorContext();
-  const [isNaming, setIsNaming] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [tempTitle, setTempTitle] = useState(scheduleTitle);
   const [professorRatings, setProfessorRatings] = useState({});
@@ -115,31 +124,8 @@ const SelectedGroupsPanel = ({
     };
 
     fetchRatings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when selection changes; ratings are cached in state
   }, [selectedGroups]);
-
-  // Color palette that matches ScheduleViewer
-  const colorPalette = [
-    "bg-blue-700/50",
-    "bg-purple-700/50",
-    "bg-green-700/50",
-    "bg-red-700/50",
-    "bg-yellow-700/50",
-    "bg-indigo-700/50",
-    "bg-pink-700/50",
-    "bg-cyan-700/50",
-    "bg-teal-700/50",
-    "bg-orange-700/50",
-    "bg-lime-700/50",
-    "bg-emerald-700/50",
-    "bg-sky-700/50",
-    "bg-violet-700/50",
-    "bg-rose-700/50",
-    "bg-amber-700/50",
-    "bg-fuchsia-700/50",
-    "bg-blue-600/50",
-    "bg-purple-600/50",
-    "bg-green-600/50",
-  ];
 
   // Convert Tailwind color classes to CSS colors for color bars
   const getColorFromClass = (colorClass) => {
@@ -175,10 +161,10 @@ const SelectedGroupsPanel = ({
     return Object.fromEntries(
       uniqueSubjects.map((subject, index) => [
         subject,
-        colorPalette[index % colorPalette.length],
+        COLOR_PALETTE[index % COLOR_PALETTE.length],
       ]),
     );
-  }, [selectedGroups, colorPalette]);
+  }, [selectedGroups]);
 
   const handleSave = () => {
     setShowDownloadModal(false);
@@ -212,20 +198,28 @@ const SelectedGroupsPanel = ({
   };
 
   const handleClearAll = () => {
-    if (selectedGroups.length === 0) return;
+    if (selectedGroups.length === 0 && spacers.length === 0) return;
     setShowClearModal(true);
   };
 
   const handleConfirmClear = () => {
-    // Remove all groups one by one
-    selectedGroups.forEach((group) => {
-      onRemoveGroup(group.semester, group.subject, group.group, {
-        profesor: group.professor,
-        ayudantes: group.assistants,
-      });
-    });
+    if (onClearSchedule) {
+      onClearSchedule();
+    }
     setShowClearModal(false);
   };
+
+  const clearItemsDescription =
+    [
+      selectedGroups.length > 0
+        ? `${selectedGroups.length} ${selectedGroups.length === 1 ? "materia seleccionada" : "materias seleccionadas"}`
+        : null,
+      spacers.length > 0
+        ? `${spacers.length} ${spacers.length === 1 ? "actividad personal" : "actividades personales"}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" y ") || "todo el horario";
 
   const handleExportICS = () => {
     setShowDownloadModal(false);
@@ -236,9 +230,7 @@ const SelectedGroupsPanel = ({
     // Semester: August 10, 2026 to December 4, 2026
     const semesterStartMonday = new Date(2026, 7, 10); // August 10, 2026 (month is 0-indexed)
 
-    selectedGroups.forEach((group, groupIndex) => {
-      const color = subjectColors[group.subject];
-
+    selectedGroups.forEach((group) => {
       // Process professor schedules
       group.professor.horarios?.forEach((schedule) => {
         const timeRange = parseTimeString(schedule.horario);
@@ -454,62 +446,6 @@ const SelectedGroupsPanel = ({
     });
   };
 
-  const copyToClipboard = (text) => {
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setShowDownloadModal(false);
-        setShowSavePopup(true); // Show disclaimer modal
-      })
-      .catch((err) => {
-        console.error("Error copying to clipboard:", err);
-        // Fallback for older browsers
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        textArea.style.position = "fixed";
-        textArea.style.opacity = "0";
-        document.body.appendChild(textArea);
-        textArea.select();
-        try {
-          document.execCommand("copy");
-          setShowDownloadModal(false);
-          setShowSavePopup(true); // Show disclaimer modal
-        } catch (e) {
-          alert("Error al copiar el link");
-        }
-        document.body.removeChild(textArea);
-      });
-  };
-
-  const handleCopyLink = async () => {
-    const url = window.location.href;
-    try {
-      await navigator.clipboard.writeText(url);
-      console.log("Link copied successfully");
-      setShowDownloadModal(false);
-      setShowSavePopup(true);
-    } catch (err) {
-      console.error("Failed to copy link:", err);
-      // Fallback for older browsers
-      const textArea = document.createElement("textarea");
-      textArea.value = url;
-      textArea.style.position = "fixed";
-      textArea.style.opacity = "0";
-      document.body.appendChild(textArea);
-      textArea.select();
-      try {
-        document.execCommand("copy");
-        console.log("Link copied with fallback method");
-        setShowDownloadModal(false);
-        setShowSavePopup(true);
-      } catch (e) {
-        console.error("Fallback copy failed:", e);
-        alert("Error al copiar el link");
-      }
-      document.body.removeChild(textArea);
-    }
-  };
-
   if (isMobile) {
     // Mobile header only (title and buttons)
     if (showOnlyHeader) {
@@ -664,8 +600,8 @@ const SelectedGroupsPanel = ({
                   {/* Content */}
                   <div className="p-4 sm:p-6">
                     <p className="text-gray-300 text-sm mb-6">
-                      ¿Estás seguro de que quieres eliminar todas las{" "}
-                      {selectedGroups.length} materias seleccionadas?
+                      ¿Estás seguro de que quieres eliminar{" "}
+                      {clearItemsDescription}? {SCHEDULE_DELETE_WARNING}
                     </p>
 
                     <div className="flex gap-3">
@@ -695,7 +631,7 @@ const SelectedGroupsPanel = ({
     if (showOnlySubjects && horizontal) {
       return (
         <div className="flex items-center space-x-2 overflow-x-auto pb-1">
-          {selectedGroups.map((group, index) => {
+          {selectedGroups.map((group) => {
             const colorClass = subjectColors[group.subject];
             const colorHex = getColorFromClass(colorClass);
 
@@ -871,7 +807,7 @@ const SelectedGroupsPanel = ({
         {/* Scrollable Selected Groups */}
         <div className="flex-1 overflow-y-auto px-3 py-2">
           <div className="space-y-2">
-            {selectedGroups.map((group, index) => {
+            {selectedGroups.map((group) => {
               const colorClass = subjectColors[group.subject];
               const colorHex = getColorFromClass(colorClass);
 
@@ -1085,8 +1021,8 @@ const SelectedGroupsPanel = ({
           <h3 className="font-medium text-gray-300">
             Materias seleccionadas ({selectedGroups.length})
           </h3>
-          {/* Clear all button - always show when there are groups */}
-          {selectedGroups.length > 0 && (
+          {/* Clear all button - show when there is anything to clear */}
+          {(selectedGroups.length > 0 || spacers.length > 0) && (
             <button
               onClick={handleClearAll}
               className="bg-red-600 hover:bg-red-700 text-white p-2 rounded transition-colors flex items-center justify-center"
@@ -1096,10 +1032,7 @@ const SelectedGroupsPanel = ({
             </button>
           )}
         </div>
-        {selectedGroups.map((group, index) => {
-          const majorInfo = Object.values(availableMajors).find(
-            (m) => m.id === group.semester,
-          );
+        {selectedGroups.map((group) => {
           const colorClass = subjectColors[group.subject];
           const colorHex = getColorFromClass(colorClass);
 
@@ -1318,8 +1251,8 @@ const SelectedGroupsPanel = ({
               {/* Content */}
               <div className="p-4 sm:p-6">
                 <p className="text-gray-300 text-sm mb-6">
-                  ¿Estás seguro de que quieres eliminar todas las{" "}
-                  {selectedGroups.length} materias seleccionadas?
+                  ¿Estás seguro de que quieres eliminar{" "}
+                  {clearItemsDescription}? {SCHEDULE_DELETE_WARNING}
                 </p>
 
                 <div className="flex gap-3">
@@ -1343,6 +1276,24 @@ const SelectedGroupsPanel = ({
         )}
     </div>
   );
+};
+
+SelectedGroupsPanel.propTypes = {
+  selectedGroups: PropTypes.array,
+  spacers: PropTypes.array,
+  onRemoveGroup: PropTypes.func,
+  onSaveSchedule: PropTypes.func,
+  onManualSave: PropTypes.func,
+  onClearSchedule: PropTypes.func,
+  setShowSavePopup: PropTypes.func,
+  scheduleTitle: PropTypes.string,
+  onTitleChange: PropTypes.func,
+  isMobile: PropTypes.bool,
+  showOnlyHeader: PropTypes.bool,
+  showOnlySubjects: PropTypes.bool,
+  horizontal: PropTypes.bool,
+  hideHeader: PropTypes.bool,
+  onRevealGroup: PropTypes.func,
 };
 
 export default SelectedGroupsPanel;

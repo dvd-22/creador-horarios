@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import { professorRatingService } from '../services/professorRatingService';
 
 const ProfessorRating = ({ professorName, className = "" }) => {
@@ -57,7 +58,6 @@ const ProfessorRating = ({ professorName, className = "" }) => {
         );
     }
 
-    const colorClass = professorRatingService.getRatingColor(rating);
     const bgColorClass = professorRatingService.getRatingBgColor(rating);
 
     return (
@@ -69,6 +69,11 @@ const ProfessorRating = ({ professorName, className = "" }) => {
             {rating}
         </span>
     );
+};
+
+ProfessorRating.propTypes = {
+    professorName: PropTypes.string,
+    className: PropTypes.string,
 };
 
 export default ProfessorRating;

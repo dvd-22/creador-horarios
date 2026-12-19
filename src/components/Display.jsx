@@ -1,15 +1,30 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import PropTypes from 'prop-types';
 import ScheduleSelector from './ScheduleSelector';
 import ExportLayout from './ExportLayout';
 import ScheduleViewer from './ScheduleViewer';
 import SelectedGroupsPanel from './SelectedGroupsPanel';
-import ResizablePanels from './ResizablePanels';
 import ResponsiveDisplay from './ResponsiveDisplay';
 import SpacerModal from './SpacerModal';
-import { saveScheduleAsPng, DAY_MAP_SHORT_TO_LONG, DAY_MAP_SHORT_TO_FULL } from '../utils/scheduleUtils';
+import ScheduleTabs from './ScheduleTabs';
+import {
+    saveScheduleAsPng,
+    DAY_MAP_SHORT_TO_LONG,
+    DAY_MAP_SHORT_TO_FULL,
+    SCHEDULE_DELETE_WARNING,
+} from '../utils/scheduleUtils';
 import SavePopup from './SavePopup';
 import { MajorProvider } from '../contexts/MajorContext';
 import { encodeScheduleToURL, decodeScheduleFromURL } from '../utils/urlEncoder';
+import {
+    STORAGE_KEYS,
+    DEFAULT_SCHEDULE_TITLE,
+    generateTabId,
+    readLocalTabs,
+    serializeScheduleState,
+    serializeSavedTabs,
+    buildComparableSchedule,
+} from '../utils/scheduleStorage';
 
 // Function to load full group data from JSON files
 const loadGroupData = async (majorId, studyPlanId, groupId) => {
@@ -102,6 +117,11 @@ const CustomAlert = ({ message, onClose }) => (
     </div>
 );
 
+CustomAlert.propTypes = {
+    message: PropTypes.string,
+    onClose: PropTypes.func,
+};
+
 const SuccessAlert = ({ message, onClose }) => (
     <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-[60] w-[90%] max-w-md bg-green-900/80 border border-green-500 text-white px-5 py-4 rounded-lg shadow-xl backdrop-blur-sm">
         <div className="flex items-center">
@@ -126,6 +146,11 @@ const SuccessAlert = ({ message, onClose }) => (
     </div>
 );
 
+SuccessAlert.propTypes = {
+    message: PropTypes.string,
+    onClose: PropTypes.func,
+};
+
 const OverlapToggle = ({ checked, onChange }) => (
     <div className="flex items-center space-x-2 px-4 py-2 bg-gray-800 border-t border-gray-700">
         <div className="flex items-center">
@@ -143,88 +168,180 @@ const OverlapToggle = ({ checked, onChange }) => (
     </div>
 );
 
-const Display = () => {
-    // Load selectedGroups from localStorage on initialization
-    const [selectedGroups, setSelectedGroups] = useState([]);
-    const [spacers, setSpacers] = useState(() => {
-        // First, try to load from URL hash
-        const hash = window.location.hash.substring(1);
-        if (hash) {
-            try {
-                const scheduleData = decodeScheduleFromURL(hash);
-                if (scheduleData && scheduleData.spacers && Array.isArray(scheduleData.spacers)) {
-                    return scheduleData.spacers;
-                }
-                // If URL exists but has no spacers, return empty array (don't use localStorage)
-                return [];
-            } catch (error) {
-                console.warn('Failed to load spacers from URL:', error);
-            }
+OverlapToggle.propTypes = {
+    checked: PropTypes.bool,
+    onChange: PropTypes.func,
+};
+
+// Spacers are saved with a `schedules` array, but older saved data may only
+// have the single top-level schedule fields.
+const getSpacerSchedules = (spacer) =>
+    Array.isArray(spacer.schedules) && spacer.schedules.length > 0
+        ? spacer.schedules
+        : [{
+            days: spacer.days || [],
+            startTime: spacer.startTime,
+            endTime: spacer.endTime,
+            location: spacer.location || '',
+        }];
+
+const makeScheduleSnapshot = ({ groups, spacers, title, overlap }) => ({
+    groups,
+    spacers,
+    title,
+    overlap,
+});
+
+const makeTab = (
+    { id = generateTabId(), groups = [], spacers = [], title = DEFAULT_SCHEDULE_TITLE, overlap = false },
+    { origin = 'local', persisted = true } = {}
+) => {
+    const current = makeScheduleSnapshot({ groups, spacers, title, overlap });
+    return {
+        id,
+        ...current,
+        saved: { ...current },
+        origin,
+        persisted,
+    };
+};
+
+const isTabDirty = (tab) => {
+    if (!tab || !tab.saved) return false;
+    return serializeScheduleState(tab.groups, tab.spacers, tab.title, tab.overlap) !==
+        serializeScheduleState(
+            tab.saved.groups,
+            tab.saved.spacers,
+            tab.saved.title,
+            tab.saved.overlap
+        );
+};
+
+const getNextTabTitle = (tabs) => {
+    if (tabs.length === 0) return DEFAULT_SCHEDULE_TITLE;
+
+    const usedTitles = new Set(tabs.map(tab => tab.title));
+    let index = 2;
+    while (usedTitles.has(`${DEFAULT_SCHEDULE_TITLE} ${index}`)) {
+        index += 1;
+    }
+    return `${DEFAULT_SCHEDULE_TITLE} ${index}`;
+};
+
+// Persist only tabs that belong to this browser, using each tab's saved
+// baseline so unsaved working copies are never written automatically.
+const serializePersistedTabs = (tabs, activeTabId) => {
+    const persistedTabs = tabs
+        .filter(tab => tab.persisted)
+        .map(tab => ({
+            id: tab.id,
+            ...tab.saved,
+        }));
+
+    if (persistedTabs.length === 0) return null;
+
+    const activeIsPersisted = persistedTabs.some(tab => tab.id === activeTabId);
+    return serializeSavedTabs(
+        persistedTabs,
+        activeIsPersisted ? activeTabId : persistedTabs[0].id
+    );
+};
+
+const persistTabsToStorage = (tabs, activeTabId) => {
+    try {
+        const serialized = serializePersistedTabs(tabs, activeTabId);
+        if (serialized !== null) {
+            localStorage.setItem(STORAGE_KEYS.scheduleTabs, serialized);
+        }
+    } catch (error) {
+        console.warn('Failed to save schedule tabs to localStorage:', error);
+    }
+};
+
+// Merge saved tabs from another browser window while keeping unsaved edits
+// and in-memory shared-link tabs from this window.
+const mergeTabsWithSavedTabs = (currentTabs, savedTabs) => {
+    const currentById = new Map(currentTabs.map(tab => [tab.id, tab]));
+    const savedById = new Map(savedTabs.map(tab => [tab.id, tab]));
+    const merged = [];
+
+    currentTabs.forEach(current => {
+        if (!current.persisted) {
+            merged.push(current);
+            return;
         }
 
-        // Only use localStorage if there's no URL hash
-        try {
-            const saved = localStorage.getItem('spacers');
-            return saved ? JSON.parse(saved) : [];
-        } catch {
-            return [];
+        const saved = savedById.get(current.id);
+        if (!saved) {
+            if (isTabDirty(current)) {
+                merged.push({ ...current, origin: 'local', persisted: false });
+            }
+            return;
+        }
+
+        merged.push(isTabDirty(current) ? current : saved);
+    });
+
+    savedTabs.forEach(saved => {
+        if (!currentById.has(saved.id)) {
+            merged.push(saved);
         }
     });
+
+    return merged;
+};
+
+const clearLegacyScheduleStorage = () => {
+    [
+        STORAGE_KEYS.lastSchedule,
+        STORAGE_KEYS.spacers,
+        STORAGE_KEYS.scheduleTitle,
+        STORAGE_KEYS.allowOverlap,
+    ].forEach(key => {
+        try {
+            localStorage.removeItem(key);
+        } catch (error) {
+            console.warn('Failed to remove legacy schedule data from localStorage:', error);
+        }
+    });
+};
+
+const writeLegacyScheduleMirror = ({ groups, spacers, title, overlap }) => {
+    try {
+        localStorage.setItem(STORAGE_KEYS.lastSchedule, JSON.stringify(groups));
+        localStorage.setItem(STORAGE_KEYS.spacers, JSON.stringify(spacers));
+        localStorage.setItem(STORAGE_KEYS.scheduleTitle, title);
+        localStorage.setItem(STORAGE_KEYS.allowOverlap, JSON.stringify(overlap));
+    } catch (error) {
+        console.warn('Failed to update legacy schedule data in localStorage:', error);
+    }
+};
+
+const Display = () => {
+    // Decode the URL hash once so every initializer sees the same data and
+    // shared links are authoritative (they never fall back to localStorage).
+    const [initialUrlData] = useState(() => {
+        const hash = window.location.hash.substring(1);
+        if (!hash) return null;
+        try {
+            return decodeScheduleFromURL(hash);
+        } catch (error) {
+            console.warn('Failed to load schedule from URL:', error);
+            return null;
+        }
+    });
+
+    const [tabs, setTabs] = useState([]);
+    const [activeTabId, setActiveTabId] = useState(null);
     const [isLoadingFromURL, setIsLoadingFromURL] = useState(false);
     const [hasInitiallyLoaded, setHasInitiallyLoaded] = useState(false);
     const [conflictAlert, setConflictAlert] = useState(null);
     const [successAlert, setSuccessAlert] = useState(null);
-    const [scheduleTitle, setScheduleTitle] = useState(() => {
-        // First, try to load from URL hash
-        const hash = window.location.hash.substring(1);
-        if (hash) {
-            try {
-                const scheduleData = decodeScheduleFromURL(hash);
-                if (scheduleData && scheduleData.title) {
-                    return scheduleData.title;
-                }
-            } catch (error) {
-                console.warn('Failed to load title from URL:', error);
-            }
-        }
-
-        // Fallback to localStorage
-        try {
-            const savedTitle = localStorage.getItem('scheduleTitle');
-            return savedTitle || 'Mi horario';
-        } catch (error) {
-            console.warn('Failed to load schedule title from localStorage:', error);
-            return 'Mi horario';
-        }
-    });
     const [showSavePopup, setShowSavePopup] = useState(false);
-    const [savePopupMessage, setSavePopupMessage] = useState('');
-    const [allowOverlap, setAllowOverlap] = useState(() => {
-        // First, try to load from URL hash
-        const hash = window.location.hash.substring(1);
-        if (hash) {
-            try {
-                const scheduleData = decodeScheduleFromURL(hash);
-                if (scheduleData && scheduleData.allowOverlap !== undefined) {
-                    return scheduleData.allowOverlap;
-                }
-            } catch (error) {
-                console.warn('Failed to load allowOverlap from URL:', error);
-            }
-        }
-
-        // Fallback to localStorage
-        try {
-            const saved = localStorage.getItem('allowOverlap');
-            return saved ? JSON.parse(saved) : false;
-        } catch {
-            return false;
-        }
-    });
     const [showOverlapWarning, setShowOverlapWarning] = useState(false);
     const [editingSpacerId, setEditingSpacerId] = useState(null);
     const [isSpacerModalOpen, setIsSpacerModalOpen] = useState(false);
-    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const [pendingCloseTabId, setPendingCloseTabId] = useState(null);
     const scheduleRef = useRef(null);
     const exportRef = useRef(null);
     const revealGroupRef = useRef(null);
@@ -232,99 +349,247 @@ const Display = () => {
     const uncollapseLeftPanelRef = useRef(null);
     const closeRightPanelRef = useRef(null);
 
-    // Load groups from URL on mount
+    const activeTab = tabs.find(tab => tab.id === activeTabId) || tabs[0] || null;
+    const selectedGroups = useMemo(
+        () => (activeTab ? activeTab.groups : []),
+        [activeTab]
+    );
+    const spacers = useMemo(
+        () => (activeTab ? activeTab.spacers : []),
+        [activeTab]
+    );
+    const scheduleTitle = activeTab ? activeTab.title : DEFAULT_SCHEDULE_TITLE;
+    const allowOverlap = activeTab ? activeTab.overlap : false;
+    // 'local' tabs belong to this browser; 'url' tabs came from a shared link
+    // and must not touch localStorage until the user explicitly saves them.
+    const pendingCloseTab = pendingCloseTabId
+        ? tabs.find(tab => tab.id === pendingCloseTabId) || null
+        : null;
+    const hasAnyUnsavedChanges = tabs.some(isTabDirty);
+
+    // Load the initial tabs, then apply the URL hash (if any). A shared link
+    // that does not match any saved tab opens as an extra, unsaved tab instead
+    // of replacing the user's own schedules.
     useEffect(() => {
-        const loadFromURL = async () => {
+        let cancelled = false;
+
+        const createLocalTabs = () => {
+            const local = readLocalTabs();
+            const localTabs = local.tabs.map(tab => makeTab(tab, {
+                origin: 'local',
+                persisted: true,
+            }));
+            const activeId = localTabs.some(tab => tab.id === local.activeTabId)
+                ? local.activeTabId
+                : localTabs[0].id;
+
+            return {
+                tabs: localTabs,
+                activeTabId: activeId,
+                hasSavedData: local.hasSavedData,
+            };
+        };
+
+        const applyTabs = (tabList, activeId) => {
+            if (cancelled) return;
+            setTabs(tabList);
+            setActiveTabId(activeId);
+            setHasInitiallyLoaded(true);
+        };
+
+        const applyLocalTabs = () => {
+            const local = createLocalTabs();
+            applyTabs(local.tabs, local.activeTabId);
+        };
+
+        const loadInitialSchedule = async () => {
             const hash = window.location.hash.substring(1);
-            if (hash) {
-                setIsLoadingFromURL(true);
-                try {
-                    const scheduleData = decodeScheduleFromURL(hash);
-                    if (scheduleData && scheduleData.groups && Array.isArray(scheduleData.groups)) {
-                        // Load full group data for each minimal group
-                        const fullGroups = await Promise.all(
-                            scheduleData.groups.map(minimalGroup =>
-                                loadGroupData(minimalGroup.majorId, minimalGroup.studyPlanId, minimalGroup.group)
-                            )
-                        );
-                        // Filter out any null results (groups that couldn't be loaded)
-                        const validGroups = fullGroups.filter(g => g !== null);
-                        setSelectedGroups(validGroups);
 
-                        // Load spacers from URL
-                        if (scheduleData.spacers && Array.isArray(scheduleData.spacers)) {
-                            setSpacers(scheduleData.spacers);
-                        }
+            // No hash (or an invalid one): use the locally saved tabs.
+            if (!hash || !initialUrlData) {
+                applyLocalTabs();
+                return;
+            }
 
-                        // Load allowOverlap from URL
-                        if (scheduleData.allowOverlap !== undefined) {
-                            setAllowOverlap(scheduleData.allowOverlap);
-                        }
-
-                        setHasInitiallyLoaded(true);
-                    }
-                } catch (error) {
-                    console.warn('Failed to load schedule from URL:', error);
-                    // Fallback to localStorage
-                    try {
-                        const savedGroups = localStorage.getItem('lastSchedule');
-                        if (savedGroups) {
-                            setSelectedGroups(JSON.parse(savedGroups));
-                        }
-                    } catch (e) {
-                        console.warn('Failed to load from localStorage:', e);
-                    }
-                    setHasInitiallyLoaded(true);
-                } finally {
-                    setIsLoadingFromURL(false);
+            setIsLoadingFromURL(true);
+            try {
+                if (!Array.isArray(initialUrlData.groups)) {
+                    applyLocalTabs();
+                    return;
                 }
-            } else {
-                // No URL hash, load from localStorage
-                try {
-                    const savedGroups = localStorage.getItem('lastSchedule');
-                    if (savedGroups) {
-                        setSelectedGroups(JSON.parse(savedGroups));
-                    }
-                } catch (error) {
-                    console.warn('Failed to load from localStorage:', error);
+
+                // Rebuild full group data from the minimal URL payload.
+                const fullGroups = await Promise.all(
+                    initialUrlData.groups.map(minimalGroup =>
+                        loadGroupData(minimalGroup.majorId, minimalGroup.studyPlanId, minimalGroup.group)
+                    )
+                );
+
+                const urlSchedule = {
+                    groups: fullGroups.filter(g => g !== null),
+                    spacers: Array.isArray(initialUrlData.spacers) ? initialUrlData.spacers : [],
+                    title: initialUrlData.title || DEFAULT_SCHEDULE_TITLE,
+                    overlap: initialUrlData.allowOverlap === true,
+                };
+
+                // The URL hash is also written automatically for local
+                // schedules. If it matches one of the saved tabs, treat it as
+                // that tab; otherwise it is a shared link and becomes a new
+                // in-memory tab without touching localStorage.
+                const local = createLocalTabs();
+                const urlComparable = buildComparableSchedule(urlSchedule);
+                const matchingTab = local.tabs.find(tab =>
+                    buildComparableSchedule({
+                        groups: tab.groups,
+                        spacers: tab.spacers,
+                        title: tab.title,
+                        overlap: tab.overlap,
+                    }) === urlComparable
+                );
+
+                if (matchingTab) {
+                    applyTabs(local.tabs, matchingTab.id);
+                    return;
                 }
-                setHasInitiallyLoaded(true);
+
+                const sharedTab = makeTab(
+                    { id: generateTabId(), ...urlSchedule },
+                    { origin: 'url', persisted: false }
+                );
+                const nextTabs = local.hasSavedData
+                    ? [...local.tabs, sharedTab]
+                    : [sharedTab];
+
+                applyTabs(nextTabs, sharedTab.id);
+            } catch (error) {
+                console.warn('Failed to load schedule from URL:', error);
+                applyLocalTabs();
+            } finally {
+                if (!cancelled) setIsLoadingFromURL(false);
             }
         };
 
-        loadFromURL();
-    }, []); // Only run on mount
+        loadInitialSchedule();
 
-    // Manual save function to save to localStorage
+        return () => {
+            cancelled = true;
+        };
+    }, [initialUrlData]); // Only run on mount; initialUrlData is stable
+
+    // Keep tabs in sync with changes saved from other browser windows. Local
+    // unsaved edits and in-memory shared-link tabs are preserved.
+    useEffect(() => {
+        if (!hasInitiallyLoaded) return;
+
+        const relevantKeys = new Set([
+            STORAGE_KEYS.scheduleTabs,
+            STORAGE_KEYS.lastSchedule,
+            STORAGE_KEYS.scheduleTitle,
+            STORAGE_KEYS.spacers,
+            STORAGE_KEYS.allowOverlap,
+        ]);
+
+        const handleStorage = (event) => {
+            if (event.storageArea && event.storageArea !== localStorage) return;
+            if (event.key !== null && !relevantKeys.has(event.key)) return;
+
+            const local = readLocalTabs();
+            const savedTabs = local.tabs.map(tab => makeTab(tab, {
+                origin: 'local',
+                persisted: true,
+            }));
+            const mergedTabs = mergeTabsWithSavedTabs(tabs, savedTabs);
+            if (mergedTabs.length === 0) return;
+
+            const nextActiveId = mergedTabs.some(tab => tab.id === activeTabId)
+                ? activeTabId
+                : (mergedTabs.some(tab => tab.id === local.activeTabId)
+                    ? local.activeTabId
+                    : mergedTabs[0].id);
+
+            setTabs(mergedTabs);
+            setActiveTabId(nextActiveId);
+            if (pendingCloseTabId && !mergedTabs.some(tab => tab.id === pendingCloseTabId)) {
+                setPendingCloseTabId(null);
+            }
+            setEditingSpacerId(null);
+            setIsSpacerModalOpen(false);
+        };
+
+        window.addEventListener('storage', handleStorage);
+        return () => window.removeEventListener('storage', handleStorage);
+    }, [hasInitiallyLoaded, tabs, activeTabId, pendingCloseTabId]);
+
+    // Manual save function to save the active tab and all tab metadata to localStorage
     const handleManualSave = () => {
+        if (!activeTab) return;
+
+        const savedSnapshot = makeScheduleSnapshot({
+            groups: selectedGroups,
+            spacers,
+            title: scheduleTitle,
+            overlap: allowOverlap,
+        });
+        const updatedTabs = tabs.map(tab => (
+            tab.id === activeTab.id
+                ? {
+                    ...tab,
+                    ...savedSnapshot,
+                    saved: { ...savedSnapshot },
+                    origin: 'local',
+                    persisted: true,
+                }
+                : tab
+        ));
+
+        const previousValues = {};
+        const values = {
+            [STORAGE_KEYS.lastSchedule]: JSON.stringify(selectedGroups),
+            [STORAGE_KEYS.scheduleTitle]: scheduleTitle,
+            [STORAGE_KEYS.spacers]: JSON.stringify(spacers),
+            [STORAGE_KEYS.allowOverlap]: JSON.stringify(allowOverlap),
+        };
+        const serializedTabs = serializePersistedTabs(updatedTabs, activeTab.id);
+        if (serializedTabs !== null) {
+            values[STORAGE_KEYS.scheduleTabs] = serializedTabs;
+        }
+
         try {
-            localStorage.setItem('lastSchedule', JSON.stringify(selectedGroups));
-            localStorage.setItem('scheduleTitle', scheduleTitle);
-            localStorage.setItem('spacers', JSON.stringify(spacers));
-            localStorage.setItem('allowOverlap', JSON.stringify(allowOverlap));
-            setHasUnsavedChanges(false);
+            // Remember the old values so a partial write can be rolled back.
+            Object.keys(values).forEach(key => {
+                previousValues[key] = localStorage.getItem(key);
+            });
+
+            Object.entries(values).forEach(([key, value]) => {
+                localStorage.setItem(key, value);
+            });
+
+            setTabs(updatedTabs);
             setSuccessAlert('Horario guardado');
             // Auto-dismiss after 3 seconds
             setTimeout(() => setSuccessAlert(null), 3000);
         } catch (error) {
+            // Best-effort rollback so we never leave a half-written schedule.
+            Object.entries(previousValues).forEach(([key, oldValue]) => {
+                try {
+                    if (oldValue === null) {
+                        localStorage.removeItem(key);
+                    } else {
+                        localStorage.setItem(key, oldValue);
+                    }
+                } catch {
+                    // Ignore rollback failures.
+                }
+            });
             console.warn('Failed to save schedule to localStorage:', error);
             setConflictAlert('Error al guardar el horario');
         }
     };
 
-    // Track changes to mark as unsaved
-    useEffect(() => {
-        // Don't mark as unsaved while loading from URL or before initial load is complete
-        if (isLoadingFromURL || !hasInitiallyLoaded) return;
-
-        // Mark as unsaved whenever schedule data changes
-        setHasUnsavedChanges(true);
-    }, [selectedGroups, spacers, scheduleTitle, isLoadingFromURL, hasInitiallyLoaded]);
-
-    // Warn before leaving page with unsaved changes
+    // Warn before leaving page with unsaved changes in any tab
     useEffect(() => {
         const handleBeforeUnload = (e) => {
-            if (hasUnsavedChanges) {
+            if (hasAnyUnsavedChanges) {
                 e.preventDefault();
                 e.returnValue = ''; // Required for Chrome
                 return ''; // Required for other browsers
@@ -333,9 +598,9 @@ const Display = () => {
 
         window.addEventListener('beforeunload', handleBeforeUnload);
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-    }, [hasUnsavedChanges]);
+    }, [hasAnyUnsavedChanges]);
 
-    // Update URL hash whenever schedule changes
+    // Update URL hash whenever the active schedule changes
     useEffect(() => {
         // Don't update URL while loading from URL or before initial load is complete
         if (isLoadingFromURL || !hasInitiallyLoaded) return;
@@ -354,10 +619,168 @@ const Display = () => {
                 console.warn('Failed to update URL:', error);
             }
         } else {
-            // Clear hash if no groups selected
-            window.history.replaceState(null, '', window.location.pathname);
+            // Clear hash if no groups selected, preserving query params
+            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
         }
     }, [selectedGroups, spacers, scheduleTitle, allowOverlap, isLoadingFromURL, hasInitiallyLoaded]);
+
+    const handleClearSchedule = () => {
+        if (!activeTab) return;
+
+        // Clearing removes the active tab's content but keeps the tab itself.
+        const updatedActiveTab = {
+            ...activeTab,
+            groups: [],
+            spacers: [],
+            saved: {
+                ...activeTab.saved,
+                groups: [],
+                spacers: [],
+            },
+        };
+        const updatedTabs = tabs.map(tab => (
+            tab.id === activeTab.id ? updatedActiveTab : tab
+        ));
+
+        if (activeTab.origin === 'local') {
+            try {
+                localStorage.removeItem(STORAGE_KEYS.lastSchedule);
+            } catch (error) {
+                console.warn('Failed to remove saved schedule from localStorage:', error);
+            }
+            try {
+                localStorage.removeItem(STORAGE_KEYS.spacers);
+            } catch (error) {
+                console.warn('Failed to remove saved spacers from localStorage:', error);
+            }
+            persistTabsToStorage(updatedTabs, activeTab.id);
+        }
+
+        setTabs(updatedTabs);
+        setEditingSpacerId(null);
+        setIsSpacerModalOpen(false);
+        setConflictAlert(null);
+    };
+
+    const handleTabSelect = (tabId) => {
+        if (tabId === activeTabId || !tabs.some(tab => tab.id === tabId)) return;
+
+        setActiveTabId(tabId);
+        setConflictAlert(null);
+        setShowOverlapWarning(false);
+        setEditingSpacerId(null);
+        setIsSpacerModalOpen(false);
+        persistTabsToStorage(tabs, tabId);
+    };
+
+    const handleAddTab = () => {
+        const newTab = makeTab({
+            id: generateTabId(),
+            title: getNextTabTitle(tabs),
+            groups: [],
+            spacers: [],
+            overlap: false,
+        });
+        const updatedTabs = [...tabs, newTab];
+
+        setTabs(updatedTabs);
+        setActiveTabId(newTab.id);
+        setConflictAlert(null);
+        setShowOverlapWarning(false);
+        setEditingSpacerId(null);
+        setIsSpacerModalOpen(false);
+        persistTabsToStorage(updatedTabs, newTab.id);
+    };
+
+    const performCloseTab = (tabId) => {
+        const closingIndex = tabs.findIndex(tab => tab.id === tabId);
+        if (closingIndex === -1) {
+            setPendingCloseTabId(null);
+            return;
+        }
+        const closingTab = tabs[closingIndex];
+
+        let remainingTabs = tabs.filter(tab => tab.id !== tabId);
+        if (remainingTabs.length === 0) {
+            // Keep the app usable with a fresh empty tab when the last one closes.
+            remainingTabs = [makeTab({
+                id: generateTabId(),
+                title: DEFAULT_SCHEDULE_TITLE,
+                groups: [],
+                spacers: [],
+                overlap: false,
+            })];
+        }
+
+        const activeStillExists = remainingTabs.some(tab => tab.id === activeTabId);
+        const nextActiveTab = activeStillExists
+            ? remainingTabs.find(tab => tab.id === activeTabId)
+            : remainingTabs[Math.min(closingIndex, remainingTabs.length - 1)];
+        const nextActiveId = nextActiveTab.id;
+
+        if (closingTab.persisted) {
+            try {
+                const serialized = serializePersistedTabs(remainingTabs, nextActiveId);
+                if (serialized !== null) {
+                    localStorage.setItem(STORAGE_KEYS.scheduleTabs, serialized);
+                } else {
+                    localStorage.removeItem(STORAGE_KEYS.scheduleTabs);
+                }
+            } catch (error) {
+                console.warn('Failed to save schedule tabs to localStorage:', error);
+            }
+
+            // Keep the single-schedule mirror in sync with the surviving saved
+            // tab, or clear it when no saved tabs remain.
+            const persistedRemaining = remainingTabs.filter(tab => tab.persisted);
+            const activePersistedTab = persistedRemaining.find(tab => tab.id === nextActiveId);
+            const mirrorTab = activePersistedTab || persistedRemaining[0] || null;
+            if (mirrorTab) {
+                writeLegacyScheduleMirror(mirrorTab.saved);
+            } else {
+                clearLegacyScheduleStorage();
+            }
+        } else {
+            // Closing an in-memory shared tab may change which saved tab is
+            // active; only update the persisted tab metadata in that case.
+            try {
+                if (localStorage.getItem(STORAGE_KEYS.scheduleTabs) !== null) {
+                    persistTabsToStorage(remainingTabs, nextActiveId);
+                }
+            } catch (error) {
+                console.warn('Failed to update schedule tabs in localStorage:', error);
+            }
+        }
+
+        setTabs(remainingTabs);
+        setActiveTabId(nextActiveId);
+        setPendingCloseTabId(null);
+        setConflictAlert(null);
+        setShowOverlapWarning(false);
+        setEditingSpacerId(null);
+        setIsSpacerModalOpen(false);
+    };
+
+    const handleRequestCloseTab = (tabId) => {
+        const tab = tabs.find(item => item.id === tabId);
+        if (!tab) return;
+
+        const isEmpty = tab.groups.length === 0 && tab.spacers.length === 0;
+        if (isEmpty) {
+            performCloseTab(tabId);
+            return;
+        }
+        setPendingCloseTabId(tabId);
+    };
+
+    const handleCancelCloseTab = () => {
+        setPendingCloseTabId(null);
+    };
+
+    const handleConfirmCloseTab = () => {
+        if (!pendingCloseTabId) return;
+        performCloseTab(pendingCloseTabId);
+    };
 
     // Utility function to convert time string to minutes
     const timeToMinutes = (time) => {
@@ -618,6 +1041,7 @@ const Display = () => {
 
     // Handle group selection
     const handleGroupSelect = (semester, subject, group, groupData, majorId = 'cs', studyPlanId = null) => {
+        if (!activeTab) return;
         const isSelected = selectedGroups.some(g =>
             g.semester === semester &&
             g.subject === subject &&
@@ -625,11 +1049,33 @@ const Display = () => {
         );
 
         if (isSelected) {
-            setSelectedGroups(prev => prev.filter(g =>
+            const updatedGroups = selectedGroups.filter(g =>
                 !(g.semester === semester &&
                     g.subject === subject &&
                     g.group === group)
+            );
+            const shouldForgetSaved = updatedGroups.length === 0;
+            const updatedActiveTab = {
+                ...activeTab,
+                groups: updatedGroups,
+                ...(shouldForgetSaved
+                    ? { saved: { ...activeTab.saved, groups: [] } }
+                    : {}),
+            };
+            const updatedTabs = tabs.map(tab => (
+                tab.id === activeTab.id ? updatedActiveTab : tab
             ));
+
+            if (shouldForgetSaved && activeTab.origin === 'local') {
+                try {
+                    localStorage.removeItem(STORAGE_KEYS.lastSchedule);
+                } catch (error) {
+                    console.warn('Failed to remove saved schedule from localStorage:', error);
+                }
+                persistTabsToStorage(updatedTabs, activeTab.id);
+            }
+
+            setTabs(updatedTabs);
             setConflictAlert(null);
             return;
         }
@@ -668,7 +1114,11 @@ const Display = () => {
             }
         }
 
-        setSelectedGroups(prev => [...prev, newGroup]);
+        setTabs(tabs.map(tab => (
+            tab.id === activeTab.id
+                ? { ...tab, groups: [...tab.groups, newGroup] }
+                : tab
+        )));
         setConflictAlert(null);
     };
 
@@ -680,10 +1130,15 @@ const Display = () => {
     };
 
     const handleTitleChange = (newTitle) => {
-        setScheduleTitle(newTitle);
+        if (!activeTab) return;
+        setTabs(tabs.map(tab => (
+            tab.id === activeTab.id ? { ...tab, title: newTitle } : tab
+        )));
     };
 
     const handleSpacerSave = (spacer) => {
+        if (!activeTab) return null;
+
         // Check for conflicts if overlap is not allowed
         if (!allowOverlap) {
             const conflict = checkSpacerConflicts(spacer);
@@ -693,19 +1148,20 @@ const Display = () => {
             }
         }
 
-        setSpacers(prev => {
-            const existingIndex = prev.findIndex(s => s.id === spacer.id);
-            let updated;
-            if (existingIndex >= 0) {
-                // Update existing spacer
-                updated = [...prev];
-                updated[existingIndex] = spacer;
-            } else {
-                // Add new spacer
-                updated = [...prev, spacer];
-            }
-            return updated;
-        });
+        const existingIndex = spacers.findIndex(s => s.id === spacer.id);
+        let updatedSpacers;
+        if (existingIndex >= 0) {
+            // Update existing spacer
+            updatedSpacers = [...spacers];
+            updatedSpacers[existingIndex] = spacer;
+        } else {
+            // Add new spacer
+            updatedSpacers = [...spacers, spacer];
+        }
+
+        setTabs(tabs.map(tab => (
+            tab.id === activeTab.id ? { ...tab, spacers: updatedSpacers } : tab
+        )));
         return null; // No conflict
     };
 
@@ -790,10 +1246,31 @@ const Display = () => {
     };
 
     const handleSpacerDelete = (spacerId) => {
-        setSpacers(prev => {
-            const updated = prev.filter(s => s.id !== spacerId);
-            return updated;
-        });
+        if (!activeTab) return;
+
+        const updatedSpacers = spacers.filter(s => s.id !== spacerId);
+        const shouldForgetSaved = updatedSpacers.length === 0;
+        const updatedActiveTab = {
+            ...activeTab,
+            spacers: updatedSpacers,
+            ...(shouldForgetSaved
+                ? { saved: { ...activeTab.saved, spacers: [] } }
+                : {}),
+        };
+        const updatedTabs = tabs.map(tab => (
+            tab.id === activeTab.id ? updatedActiveTab : tab
+        ));
+
+        if (shouldForgetSaved && activeTab.origin === 'local') {
+            try {
+                localStorage.removeItem(STORAGE_KEYS.spacers);
+            } catch (error) {
+                console.warn('Failed to remove saved spacers from localStorage:', error);
+            }
+            persistTabsToStorage(updatedTabs, activeTab.id);
+        }
+
+        setTabs(updatedTabs);
     };
 
     const handleEditSpacer = (spacerId) => {
@@ -816,124 +1293,96 @@ const Display = () => {
 
     // Handle toggle change
     const handleToggleOverlap = (e) => {
+        if (!activeTab) return;
         const newValue = e.target.checked;
 
         // If turning off overlap and we have overlapping groups
         if (!newValue && hasOverlappingGroups()) {
             setShowOverlapWarning(true);
         } else {
-            setAllowOverlap(newValue);
+            setTabs(tabs.map(tab => (
+                tab.id === activeTab.id ? { ...tab, overlap: newValue } : tab
+            )));
         }
     };
 
     // Confirm turning off overlap and remove conflicting subjects
-        const handleConfirmDisableOverlap = () => {
-        // First, create a list of non-conflicting groups to keep
+    const handleConfirmDisableOverlap = () => {
+        if (!activeTab) return;
+        // First, create a list of non-conflicting groups and spacers to keep
         const groupsToKeep = [];
         const spacersToKeep = [];
         const conflicts = new Set();
 
-        // Function to check if a group conflicts with any group in groupsToKeep or spacersToKeep
-        const hasConflict = (group) => {
-            // Check against kept groups
-            for (const existingGroup of groupsToKeep) {
-                // Create slots for the new group
-                const newSlots = [];
+        const getGroupSlots = (group) => {
+            const slots = [];
 
-                // Add professor slots
-                group.professor.horarios?.forEach(schedule => {
-                    const [start, end] = parseTimeString(schedule.horario) || [null, null];
-                    if (start === null || end === null) return;
+            // Add professor slots
+            group.professor.horarios?.forEach(schedule => {
+                const [start, end] = parseTimeString(schedule.horario) || [null, null];
+                if (start === null || end === null) return;
 
-                    (schedule.dias || []).forEach(day => {
-                        newSlots.push({ day, start, end });
-                    });
+                (schedule.dias || []).forEach(day => {
+                    slots.push({ day, start, end });
                 });
+            });
 
-                // Add assistant slots
-                group.assistants?.forEach(assistant => {
-                    if (!assistant.horario || !assistant.dias) return;
-                    const [start, end] = parseTimeString(assistant.horario) || [null, null];
-                    if (start === null || end === null) return;
+            // Add assistant slots
+            group.assistants?.forEach(assistant => {
+                if (!assistant.horario || !assistant.dias) return;
+                const [start, end] = parseTimeString(assistant.horario) || [null, null];
+                if (start === null || end === null) return;
 
-                    assistant.dias.forEach(day => {
-                        newSlots.push({ day, start, end });
-                    });
+                assistant.dias.forEach(day => {
+                    slots.push({ day, start, end });
                 });
+            });
 
-                // Create slots for the existing group
-                const existingSlots = [];
+            return slots;
+        };
 
-                // Add professor slots
-                existingGroup.professor.horarios?.forEach(schedule => {
-                    const [start, end] = parseTimeString(schedule.horario) || [null, null];
-                    if (start === null || end === null) return;
+        const getSpacerSlots = (spacer) => {
+            const slots = [];
 
-                    (schedule.dias || []).forEach(day => {
-                        existingSlots.push({ day, start, end });
-                    });
+            getSpacerSchedules(spacer).forEach(schedule => {
+                const start = timeToMinutes(schedule.startTime);
+                const end = timeToMinutes(schedule.endTime);
+                if (start === null || end === null) return;
+
+                (schedule.days || []).forEach(dayId => {
+                    const day = DAY_MAP_SHORT_TO_LONG[dayId];
+                    if (day) slots.push({ day, start, end });
                 });
+            });
 
-                // Add assistant slots
-                existingGroup.assistants?.forEach(assistant => {
-                    if (!assistant.horario || !assistant.dias) return;
-                    const [start, end] = parseTimeString(assistant.horario) || [null, null];
-                    if (start === null || end === null) return;
+            return slots;
+        };
 
-                    assistant.dias.forEach(day => {
-                        existingSlots.push({ day, start, end });
-                    });
-                });
-
-                // Check for conflicts
-                for (const newSlot of newSlots) {
-                    for (const existingSlot of existingSlots) {
-                        if (newSlot.day === existingSlot.day &&
-                            hasTimeOverlap(newSlot.start, newSlot.end, existingSlot.start, existingSlot.end)) {
-                            return true;
-                        }
+        const slotsConflict = (slotsA, slotsB) => {
+            for (const slotA of slotsA) {
+                for (const slotB of slotsB) {
+                    if (slotA.day === slotB.day &&
+                        hasTimeOverlap(slotA.start, slotA.end, slotB.start, slotB.end)) {
+                        return true;
                     }
                 }
             }
+            return false;
+        };
 
-            // Check against kept spacers
+        // Function to check if a group conflicts with any kept group or spacer
+        const hasConflict = (group) => {
+            const groupSlots = getGroupSlots(group);
+
+            for (const existingGroup of groupsToKeep) {
+                if (slotsConflict(groupSlots, getGroupSlots(existingGroup))) {
+                    return true;
+                }
+            }
+
             for (const spacer of spacersToKeep) {
-                const spacerStart = timeToMinutes(spacer.startTime);
-                const spacerEnd = timeToMinutes(spacer.endTime);
-
-                // Create slots for the new group
-                const newSlots = [];
-
-                // Add professor slots
-                group.professor.horarios?.forEach(schedule => {
-                    const [start, end] = parseTimeString(schedule.horario) || [null, null];
-                    if (start === null || end === null) return;
-
-                    (schedule.dias || []).forEach(day => {
-                        newSlots.push({ day, start, end });
-                    });
-                });
-
-                // Add assistant slots
-                group.assistants?.forEach(assistant => {
-                    if (!assistant.horario || !assistant.dias) return;
-                    const [start, end] = parseTimeString(assistant.horario) || [null, null];
-                    if (start === null || end === null) return;
-
-                    assistant.dias.forEach(day => {
-                        newSlots.push({ day, start, end });
-                    });
-                });
-
-                // Check for conflicts
-                for (const slot of newSlots) {
-                    for (const spacerDayId of spacer.days) {
-                        const spacerDay = DAY_MAP_SHORT_TO_LONG[spacerDayId];
-                        if (slot.day === spacerDay &&
-                            hasTimeOverlap(slot.start, slot.end, spacerStart, spacerEnd)) {
-                            return true;
-                        }
-                    }
+                if (slotsConflict(groupSlots, getSpacerSlots(spacer))) {
+                    return true;
                 }
             }
 
@@ -942,58 +1391,17 @@ const Display = () => {
 
         // Function to check if a spacer conflicts with kept groups or spacers
         const spacerHasConflict = (spacer) => {
-            const spacerStart = timeToMinutes(spacer.startTime);
-            const spacerEnd = timeToMinutes(spacer.endTime);
+            const spacerSlots = getSpacerSlots(spacer);
 
-            // Check against kept groups
             for (const group of groupsToKeep) {
-                // Check professor schedules
-                for (const schedule of (group.professor.horarios || [])) {
-                    const [start, end] = parseTimeString(schedule.horario);
-                    const days = schedule.dias || [];
-
-                    if (start !== null && end !== null) {
-                        for (const scheduleDay of days) {
-                            for (const spacerDayId of spacer.days) {
-                                const spacerDay = DAY_MAP_SHORT_TO_LONG[spacerDayId];
-                                if (spacerDay === scheduleDay && hasTimeOverlap(spacerStart, spacerEnd, start, end)) {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Check assistant schedules
-                for (const assistant of (group.assistants || [])) {
-                    if (!assistant.horario || !assistant.dias) continue;
-                    const [start, end] = parseTimeString(assistant.horario);
-                    const days = assistant.dias || [];
-
-                    if (start !== null && end !== null) {
-                        for (const scheduleDay of days) {
-                            for (const spacerDayId of spacer.days) {
-                                const spacerDay = DAY_MAP_SHORT_TO_LONG[spacerDayId];
-                                if (spacerDay === scheduleDay && hasTimeOverlap(spacerStart, spacerEnd, start, end)) {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
+                if (slotsConflict(spacerSlots, getGroupSlots(group))) {
+                    return true;
                 }
             }
 
-            // Check against kept spacers
             for (const existingSpacer of spacersToKeep) {
-                const existingStart = timeToMinutes(existingSpacer.startTime);
-                const existingEnd = timeToMinutes(existingSpacer.endTime);
-
-                for (const dayA of spacer.days) {
-                    for (const dayB of existingSpacer.days) {
-                        if (dayA === dayB && hasTimeOverlap(spacerStart, spacerEnd, existingStart, existingEnd)) {
-                            return true;
-                        }
-                    }
+                if (slotsConflict(spacerSlots, getSpacerSlots(existingSpacer))) {
+                    return true;
                 }
             }
 
@@ -1018,10 +1426,44 @@ const Display = () => {
             }
         }
 
-        // Update state
-        setSelectedGroups(groupsToKeep);
-        setSpacers(spacersToKeep);
-        setAllowOverlap(false);
+        // Update the active tab, resetting saved baselines when a whole
+        // collection was removed so it does not come back on reload.
+        const updatedActiveTab = {
+            ...activeTab,
+            groups: groupsToKeep,
+            spacers: spacersToKeep,
+            overlap: false,
+            saved: {
+                ...activeTab.saved,
+                ...(groupsToKeep.length === 0 ? { groups: [] } : {}),
+                ...(spacersToKeep.length === 0 ? { spacers: [] } : {}),
+            },
+        };
+        const updatedTabs = tabs.map(tab => (
+            tab.id === activeTab.id ? updatedActiveTab : tab
+        ));
+
+        if (activeTab.origin === 'local') {
+            if (groupsToKeep.length === 0) {
+                try {
+                    localStorage.removeItem(STORAGE_KEYS.lastSchedule);
+                } catch (error) {
+                    console.warn('Failed to remove saved schedule from localStorage:', error);
+                }
+            }
+            if (spacersToKeep.length === 0) {
+                try {
+                    localStorage.removeItem(STORAGE_KEYS.spacers);
+                } catch (error) {
+                    console.warn('Failed to remove saved spacers from localStorage:', error);
+                }
+            }
+            if (groupsToKeep.length === 0 || spacersToKeep.length === 0) {
+                persistTabsToStorage(updatedTabs, activeTab.id);
+            }
+        }
+
+        setTabs(updatedTabs);
         setShowOverlapWarning(false);
 
         // Show alert with removed groups
@@ -1045,6 +1487,50 @@ const Display = () => {
                         message={successAlert}
                         onClose={() => setSuccessAlert(null)}
                     />
+                )}
+                {pendingCloseTab && (
+                    <div
+                        className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[70] p-3"
+                        onClick={handleCancelCloseTab}
+                    >
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="close-tab-dialog-title"
+                            className="bg-gray-800 rounded-lg shadow-xl w-full max-w-md border border-gray-700"
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <div className="p-4 sm:p-6 border-b border-gray-700">
+                                <h2
+                                    id="close-tab-dialog-title"
+                                    className="text-lg sm:text-xl font-semibold text-gray-100"
+                                >
+                                    Cerrar horario
+                                </h2>
+                            </div>
+                            <div className="p-4 sm:p-6">
+                                <p className="text-gray-300 text-sm mb-6">
+                                    ¿Estás seguro de que quieres cerrar el horario{" "}
+                                    &quot;{pendingCloseTab.title || DEFAULT_SCHEDULE_TITLE}&quot;?{" "}
+                                    {SCHEDULE_DELETE_WARNING}
+                                </p>
+                                <div className="flex gap-3">
+                                    <button
+                                        onClick={handleCancelCloseTab}
+                                        className="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2 px-4 rounded-lg transition-colors"
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        onClick={handleConfirmCloseTab}
+                                        className="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-lg transition-colors"
+                                    >
+                                        Cerrar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 )}
                 {showOverlapWarning && (
                     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60]">
@@ -1137,6 +1623,7 @@ const Display = () => {
                             onRemoveGroup={handleGroupSelect}
                             onSaveSchedule={handleSaveSchedule}
                             onManualSave={handleManualSave}
+                            onClearSchedule={handleClearSchedule}
                             setShowSavePopup={setShowSavePopup}
                             scheduleTitle={scheduleTitle}
                             onTitleChange={handleTitleChange}
@@ -1167,6 +1654,16 @@ const Display = () => {
                         <OverlapToggle
                             checked={allowOverlap}
                             onChange={handleToggleOverlap}
+                        />
+                    }
+                    scheduleTabsPanel={
+                        <ScheduleTabs
+                            tabs={tabs}
+                            activeTabId={activeTabId}
+                            onSelectTab={handleTabSelect}
+                            onAddTab={handleAddTab}
+                            onRequestCloseTab={handleRequestCloseTab}
+                            isTabDirty={isTabDirty}
                         />
                     }
                     scheduleRef={scheduleRef}

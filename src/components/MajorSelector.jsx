@@ -1,4 +1,3 @@
-import React from 'react';
 import { useMajorContext } from '../contexts/MajorContext';
 import { CheckCircle2 } from 'lucide-react';
 

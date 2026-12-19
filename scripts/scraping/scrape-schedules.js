@@ -79,7 +79,6 @@ async function scrapeSchedules() {
 		);
 
 		const scheduleData = [];
-		let processedCount = 0;
 		let errorCount = 0;
 
 		for (let i = 0; i < subjectUrls.length; i++) {
@@ -327,6 +326,12 @@ async function scrapeSchedules() {
 			if (i < subjectUrls.length - 1) {
 				await new Promise((resolve) => setTimeout(resolve, 500));
 			}
+		}
+
+		if (errorCount > 0) {
+			console.warn(
+				`⚠️ ${errorCount} subject(s) failed to scrape for ${majorName}`
+			);
 		}
 
 		// Save CSV for this major (resolve path relative to project root)
