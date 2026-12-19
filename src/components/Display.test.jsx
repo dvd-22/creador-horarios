@@ -921,3 +921,257 @@ describe('Display disabling overlap', () => {
         expect(screen.queryAllByText('Legacy Gym')).toHaveLength(0);
     });
 });
+
+describe('Display schedule tabs', () => {
+    const readStoredTabs = () => JSON.parse(localStorage.getItem('scheduleTabs'));
+
+    it('shows schedule tabs and allows adding and selecting tabs', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'My Local',
+            allowOverlap: false,
+        });
+
+        render(<Display />);
+
+        expect(screen.getByRole('tablist', { name: 'Horarios' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'My Local' })).toHaveAttribute('aria-selected', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar horario' }));
+
+        expect(screen.getByRole('tab', { name: 'Mi horario 2' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: 'My Local' })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('heading', { name: 'Materias seleccionadas (0)' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 2, name: 'Mi horario 2' })).toBeInTheDocument();
+
+        const stored = readStoredTabs();
+        expect(stored.tabs.map(tab => tab.title)).toEqual(['My Local', 'Mi horario 2']);
+        expect(stored.tabs).toHaveLength(2);
+        expect(stored.activeTabId).toBe(stored.tabs[1].id);
+        // Adding a blank tab does not overwrite the saved legacy mirror.
+        expect(JSON.parse(localStorage.getItem('lastSchedule'))).toHaveLength(1);
+
+        fireEvent.click(screen.getByRole('tab', { name: 'My Local' }));
+
+        expect(screen.getByRole('tab', { name: 'My Local' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+        await waitFor(() => {
+            expect(decodeCurrentHash()?.title).toBe('My Local');
+        });
+    });
+
+    it('updates the tab label when the schedule title changes', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'Old Name',
+            allowOverlap: false,
+        });
+
+        render(<Display />);
+
+        fireEvent.click(screen.getByRole('heading', { level: 2, name: 'Old Name' }));
+        const input = screen.getByDisplayValue('Old Name');
+        fireEvent.change(input, { target: { value: 'New Name' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        expect(screen.getByRole('tab', { name: 'New Name' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.queryByRole('tab', { name: 'Old Name' })).not.toBeInTheDocument();
+        await expectDirty(true);
+
+        fireEvent.click(screen.getByTitle('Guardar horario en este navegador'));
+
+        await waitFor(() => {
+            expect(readStoredTabs().tabs[0].title).toBe('New Name');
+        });
+        await expectDirty(false);
+    });
+
+    it('keeps the tab when clearing its subjects and spacers, and persists the empty tab', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            spacers: [makeSpacer({ name: 'Gym' })],
+            title: 'Keep Me',
+            allowOverlap: false,
+        });
+
+        const firstRender = render(<Display />);
+        expect(screen.getByRole('tab', { name: 'Keep Me' })).toHaveAttribute('aria-selected', 'true');
+
+        fireEvent.click(screen.getByTitle('Limpiar todas las materias'));
+        fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (0)' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('tab', { name: 'Keep Me' })).toHaveAttribute('aria-selected', 'true');
+        expect(localStorage.getItem('lastSchedule')).toBeNull();
+        expect(localStorage.getItem('spacers')).toBeNull();
+        await expectDirty(false);
+
+        const stored = readStoredTabs();
+        expect(stored.tabs).toHaveLength(1);
+        expect(stored.tabs[0].title).toBe('Keep Me');
+        expect(stored.tabs[0].groups).toEqual([]);
+        expect(stored.tabs[0].spacers).toEqual([]);
+
+        firstRender.unmount();
+        setUrlHash('');
+        render(<Display />);
+
+        expect(screen.getByRole('tab', { name: 'Keep Me' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { level: 2, name: 'Keep Me' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Materias seleccionadas (0)' })).toBeInTheDocument();
+    });
+
+    it('keeps unsaved changes on each tab while switching between them', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'First',
+            allowOverlap: false,
+        });
+
+        render(<Display />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar horario' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Primer Semestre' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Álgebra Superior I' }));
+        fireEvent.click(await screen.findByText('Grupo 4001'));
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        });
+        await expectDirty(true);
+
+        fireEvent.click(screen.getByRole('tab', { name: 'First' }));
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Grupo 4001' })).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Mi horario 2' }));
+        expect(screen.getByRole('button', { name: 'Grupo 4001' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Grupo 4000' })).not.toBeInTheDocument();
+
+        const storedLegacy = JSON.parse(localStorage.getItem('lastSchedule'));
+        expect(storedLegacy).toHaveLength(1);
+        expect(storedLegacy[0].group).toBe('4000');
+    });
+
+    it('opens a shared link as a new tab without overriding saved tabs', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'My Local',
+            allowOverlap: false,
+        });
+        const storedBefore = getStored();
+        setUrlHash(encodeScheduleToURL({
+            title: 'Shared Title',
+            allowOverlap: true,
+            groups: [minimalGroup('4001')],
+            spacers: [makeSpacer({ id: 'shared-spacer', name: 'Shared Gym' })],
+        }));
+
+        render(<Display />);
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('tab', { name: 'Shared Title' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: 'My Local' })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('button', { name: 'Grupo 4001' })).toBeInTheDocument();
+        expect(getStored()).toEqual(storedBefore);
+        expect(localStorage.getItem('scheduleTabs')).toBeNull();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'My Local' }));
+
+        expect(screen.getByRole('tab', { name: 'My Local' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { level: 2, name: 'My Local' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Grupo 4001' })).not.toBeInTheDocument();
+        await waitFor(() => {
+            expect(decodeCurrentHash()?.title).toBe('My Local');
+        });
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Shared Title' }));
+        expect(screen.getByRole('button', { name: 'Grupo 4001' })).toBeInTheDocument();
+        expect(screen.getAllByText('Shared Gym').length).toBeGreaterThan(0);
+    });
+
+    it('saves a shared-link tab alongside existing tabs and reloads both', async () => {
+        seedLocalStorage({
+            groups: [makeGroup('4000')],
+            title: 'My Local',
+            allowOverlap: false,
+        });
+        setUrlHash(encodeScheduleToURL({
+            title: 'Shared Title',
+            allowOverlap: false,
+            groups: [minimalGroup('4001')],
+        }));
+
+        const firstRender = render(<Display />);
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('tab', { name: 'Shared Title' })).toHaveAttribute('aria-selected', 'true');
+
+        fireEvent.click(screen.getByTitle('Guardar horario en este navegador'));
+        expect(await screen.findByText('Horario guardado')).toBeInTheDocument();
+
+        const stored = readStoredTabs();
+        expect(stored.tabs.map(tab => tab.title)).toEqual(['My Local', 'Shared Title']);
+        expect(stored.activeTabId).toBe(stored.tabs[1].id);
+        expect(JSON.parse(localStorage.getItem('lastSchedule'))[0].group).toBe('4001');
+        await expectDirty(false);
+
+        firstRender.unmount();
+        setUrlHash('');
+        render(<Display />);
+
+        expect(screen.getByRole('tab', { name: 'Shared Title' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { level: 2, name: 'Shared Title' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Grupo 4001' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'My Local' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'My Local' }));
+        expect(screen.getByRole('heading', { level: 2, name: 'My Local' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Grupo 4000' })).toBeInTheDocument();
+    });
+
+    it('activates the matching tab instead of adding one when a URL matches a saved tab', async () => {
+        localStorage.setItem('scheduleTabs', JSON.stringify({
+            tabs: [
+                {
+                    id: 'tab-a',
+                    title: 'Morning',
+                    groups: [makeGroup('4000')],
+                    spacers: [],
+                    overlap: false,
+                },
+                {
+                    id: 'tab-b',
+                    title: 'Afternoon',
+                    groups: [makeGroup('4001')],
+                    spacers: [],
+                    overlap: false,
+                },
+            ],
+            activeTabId: 'tab-a',
+        }));
+        setUrlHash(encodeScheduleToURL({
+            title: 'Afternoon',
+            allowOverlap: false,
+            groups: [minimalGroup('4001')],
+        }));
+
+        render(<Display />);
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Materias seleccionadas (1)' })).toBeInTheDocument();
+        });
+        expect(screen.getAllByRole('tab')).toHaveLength(2);
+        expect(screen.getByRole('tab', { name: 'Afternoon' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: 'Morning' })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('button', { name: 'Grupo 4001' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Grupo 4000' })).not.toBeInTheDocument();
+    });
+});

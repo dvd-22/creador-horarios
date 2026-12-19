@@ -8,6 +8,7 @@ const ResponsiveDisplay = ({
     scheduleViewerPanel,
     selectedGroupsPanel,
     overlapTogglePanel,
+    scheduleTabsPanel,
     scheduleRef,
     onOpenMobileMenu,
     onUncollapseLeftPanel,
@@ -52,36 +53,45 @@ const ResponsiveDisplay = ({
     }, []);
 
     if (!isMobile) {
-        // Desktop layout - use ResizablePanels
+        // Desktop layout - tabs on top, then resizable panels
         return (
-            <ResizablePanels
-                leftPanel={
-                    <div className="flex flex-col h-full overflow-hidden">
-                        <div className="flex-1 overflow-hidden">
-                            {scheduleSelectorPanel}
-                        </div>
-                        {overlapTogglePanel}
+            <div className="flex flex-col h-full w-full overflow-hidden">
+                {scheduleTabsPanel && (
+                    <div className="flex-shrink-0">
+                        {scheduleTabsPanel}
                     </div>
-                }
-                centerPanel={
-                    <div className="h-full overflow-hidden" ref={scheduleRef}>
-                        {scheduleViewerPanel}
-                    </div>
-                }
-                rightPanel={
-                    <div className="h-full overflow-hidden">
-                        {selectedGroupsPanel}
-                    </div>
-                }
-                defaultLeftWidth={320}
-                defaultRightWidth={320}
-                minLeftWidth={200}
-                maxLeftWidth={500}
-                minRightWidth={200}
-                maxRightWidth={500}
-                minCenterWidth={300}
-                onUncollapseLeft={onUncollapseLeftPanel}
-            />
+                )}
+                <div className="flex-1 min-h-0">
+                    <ResizablePanels
+                        leftPanel={
+                            <div className="flex flex-col h-full overflow-hidden">
+                                <div className="flex-1 overflow-hidden">
+                                    {scheduleSelectorPanel}
+                                </div>
+                                {overlapTogglePanel}
+                            </div>
+                        }
+                        centerPanel={
+                            <div className="h-full overflow-hidden" ref={scheduleRef}>
+                                {scheduleViewerPanel}
+                            </div>
+                        }
+                        rightPanel={
+                            <div className="h-full overflow-hidden">
+                                {selectedGroupsPanel}
+                            </div>
+                        }
+                        defaultLeftWidth={320}
+                        defaultRightWidth={320}
+                        minLeftWidth={200}
+                        maxLeftWidth={500}
+                        minRightWidth={200}
+                        maxRightWidth={500}
+                        minCenterWidth={300}
+                        onUncollapseLeft={onUncollapseLeftPanel}
+                    />
+                </div>
+            </div>
         );
     }
 
@@ -133,6 +143,13 @@ const ResponsiveDisplay = ({
             <div className="flex-1 overflow-auto relative" ref={scheduleRef}>
                 {React.cloneElement(scheduleViewerPanel, { isMobile: true })}
             </div>
+
+            {/* Mobile Tabs - fixed at the bottom */}
+            {scheduleTabsPanel && (
+                <div className="flex-shrink-0 bg-gray-900 border-t border-gray-700">
+                    {React.cloneElement(scheduleTabsPanel, { isMobile: true })}
+                </div>
+            )}
 
             {/* Mobile Sidebar Menu (Left) - Full Height with Animation */}
             {/* Overlay with fade animation - Fixed positioning */}
@@ -188,6 +205,7 @@ ResponsiveDisplay.propTypes = {
     scheduleViewerPanel: PropTypes.element,
     selectedGroupsPanel: PropTypes.element,
     overlapTogglePanel: PropTypes.node,
+    scheduleTabsPanel: PropTypes.element,
     scheduleRef: PropTypes.object,
     onOpenMobileMenu: PropTypes.func,
     onUncollapseLeftPanel: PropTypes.func,

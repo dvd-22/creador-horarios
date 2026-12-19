@@ -2,9 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     STORAGE_KEYS,
     DEFAULT_MAJOR_ID,
+    DEFAULT_SCHEDULE_TITLE,
+    DEFAULT_TAB_ID,
+    generateTabId,
     normalizeGroup,
     readArrayFromStorage,
     readLocalSchedule,
+    readLocalTabs,
+    readSavedTabs,
+    serializeSavedTabs,
     serializeScheduleState,
     buildComparableSchedule,
 } from './scheduleStorage';
@@ -153,6 +159,131 @@ describe('readLocalSchedule', () => {
 
         getItem.mockRestore();
         consoleWarn.mockRestore();
+    });
+});
+
+describe('schedule tabs storage', () => {
+    it('returns a default empty tab when nothing is stored', () => {
+        expect(readLocalTabs()).toEqual({
+            tabs: [{
+                id: DEFAULT_TAB_ID,
+                groups: [],
+                spacers: [],
+                title: DEFAULT_SCHEDULE_TITLE,
+                overlap: false,
+            }],
+            activeTabId: DEFAULT_TAB_ID,
+            hasSavedData: false,
+        });
+    });
+
+    it('migrates legacy single-schedule storage into one tab', () => {
+        const groups = [{ subject: 'Álgebra Superior I', group: '4000' }];
+        localStorage.setItem(STORAGE_KEYS.lastSchedule, JSON.stringify(groups));
+        localStorage.setItem(STORAGE_KEYS.scheduleTitle, 'Legacy Title');
+        localStorage.setItem(STORAGE_KEYS.allowOverlap, 'true');
+
+        const result = readLocalTabs();
+        expect(result.hasSavedData).toBe(true);
+        expect(result.activeTabId).toBe(DEFAULT_TAB_ID);
+        expect(result.tabs).toEqual([{
+            id: DEFAULT_TAB_ID,
+            groups: [{ subject: 'Álgebra Superior I', group: '4000', majorId: 'cs', studyPlanId: null }],
+            spacers: [],
+            title: 'Legacy Title',
+            overlap: true,
+        }]);
+    });
+
+    it('reads multiple persisted tabs and normalizes their groups', () => {
+        localStorage.setItem(STORAGE_KEYS.scheduleTabs, JSON.stringify({
+            tabs: [
+                {
+                    id: 'tab-a',
+                    title: 'Primero',
+                    groups: [{ subject: 'Legacy', group: '4000' }],
+                    spacers: [{ id: 'spacer-1', name: 'Gym' }],
+                    overlap: true,
+                },
+                {
+                    id: 'tab-b',
+                    title: 'Segundo',
+                    groups: [],
+                    spacers: [],
+                    overlap: false,
+                },
+            ],
+            activeTabId: 'tab-b',
+        }));
+
+        expect(readLocalTabs()).toEqual({
+            tabs: [
+                {
+                    id: 'tab-a',
+                    title: 'Primero',
+                    groups: [{ subject: 'Legacy', group: '4000', majorId: 'cs', studyPlanId: null }],
+                    spacers: [{ id: 'spacer-1', name: 'Gym' }],
+                    overlap: true,
+                },
+                {
+                    id: 'tab-b',
+                    title: 'Segundo',
+                    groups: [],
+                    spacers: [],
+                    overlap: false,
+                },
+            ],
+            activeTabId: 'tab-b',
+            hasSavedData: true,
+        });
+    });
+
+    it('falls back to the first tab for an invalid active tab id', () => {
+        localStorage.setItem(STORAGE_KEYS.scheduleTabs, JSON.stringify({
+            tabs: [{ id: 'tab-a', title: 'Primero' }],
+            activeTabId: 'missing',
+        }));
+
+        expect(readSavedTabs()).toEqual({
+            tabs: [{
+                id: 'tab-a',
+                title: 'Primero',
+                groups: [],
+                spacers: [],
+                overlap: false,
+            }],
+            activeTabId: 'tab-a',
+        });
+    });
+
+    it('falls back to legacy storage when the tabs key is corrupted', () => {
+        const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        localStorage.setItem(STORAGE_KEYS.scheduleTabs, '{not valid json');
+        localStorage.setItem(STORAGE_KEYS.scheduleTitle, 'Fallback');
+
+        expect(readSavedTabs()).toBeNull();
+        expect(readLocalTabs().tabs[0].title).toBe('Fallback');
+        consoleWarn.mockRestore();
+    });
+
+    it('serializes saved tabs and resolves an invalid active tab id', () => {
+        const serialized = serializeSavedTabs([
+            { id: 'tab-a', title: 'A', groups: [], spacers: [], overlap: false },
+            { id: 'tab-b', title: 'B', groups: [{ group: '4000' }], spacers: [], overlap: true },
+        ], 'missing');
+
+        expect(JSON.parse(serialized)).toEqual({
+            tabs: [
+                { id: 'tab-a', title: 'A', groups: [], spacers: [], overlap: false },
+                { id: 'tab-b', title: 'B', groups: [{ group: '4000' }], spacers: [], overlap: true },
+            ],
+            activeTabId: 'tab-a',
+        });
+        expect(serializeSavedTabs([], 'tab-a')).toBeNull();
+    });
+
+    it('generates unique tab ids', () => {
+        expect(generateTabId()).not.toBe(generateTabId());
     });
 });
 

@@ -8,10 +8,19 @@ export const STORAGE_KEYS = {
     scheduleTitle: 'scheduleTitle',
     spacers: 'spacers',
     allowOverlap: 'allowOverlap',
+    scheduleTabs: 'scheduleTabs',
 };
 
-// Saved schedules created before multi-major support all belong to CS.
 export const DEFAULT_MAJOR_ID = 'cs';
+export const DEFAULT_SCHEDULE_TITLE = 'Mi horario';
+export const DEFAULT_TAB_ID = 'default-tab';
+
+let tabIdCounter = 0;
+
+export const generateTabId = () => {
+    tabIdCounter += 1;
+    return `tab-${Date.now()}-${tabIdCounter}`;
+};
 
 // Fill in major fields missing from legacy saved groups so they remain
 // loadable, encodable, and revealable.
@@ -38,9 +47,9 @@ export const readArrayFromStorage = (key) => {
 
 // Read the schedule that this browser has saved locally.
 export const readLocalSchedule = () => {
-    let title = 'Mi horario';
+    let title = DEFAULT_SCHEDULE_TITLE;
     try {
-        title = localStorage.getItem(STORAGE_KEYS.scheduleTitle) || 'Mi horario';
+        title = localStorage.getItem(STORAGE_KEYS.scheduleTitle) || DEFAULT_SCHEDULE_TITLE;
     } catch (error) {
         console.warn('Failed to load schedule title from localStorage:', error);
     }
@@ -59,6 +68,92 @@ export const readLocalSchedule = () => {
         title,
         overlap,
     };
+};
+
+export const readLocalTabs = () => {
+    const saved = readSavedTabs();
+    if (saved) {
+        return { ...saved, hasSavedData: true };
+    }
+
+    const schedule = readLocalSchedule();
+    return {
+        tabs: [{
+            id: DEFAULT_TAB_ID,
+            groups: schedule.groups,
+            spacers: schedule.spacers,
+            title: schedule.title,
+            overlap: schedule.overlap,
+        }],
+        activeTabId: DEFAULT_TAB_ID,
+        hasSavedData: hasSavedLocalSchedule(),
+    };
+};
+
+// Read all tabs persisted under the multi-tab key. Returns null when the key
+// is missing or corrupted so callers can fall back to legacy single-schedule
+// storage.
+export const readSavedTabs = () => {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEYS.scheduleTabs);
+        if (!raw) return null;
+
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.tabs)) return null;
+
+        const tabs = parsed.tabs
+            .filter(tab => tab && typeof tab === 'object')
+            .map((tab, index) => ({
+                id: typeof tab.id === 'string' && tab.id ? tab.id : `stored-tab-${index}`,
+                title: typeof tab.title === 'string' && tab.title
+                    ? tab.title
+                    : DEFAULT_SCHEDULE_TITLE,
+                groups: Array.isArray(tab.groups) ? tab.groups.map(normalizeGroup) : [],
+                spacers: Array.isArray(tab.spacers) ? tab.spacers : [],
+                overlap: tab.overlap === true,
+            }));
+
+        if (tabs.length === 0) return null;
+
+        const activeTabId = tabs.some(tab => tab.id === parsed.activeTabId)
+            ? parsed.activeTabId
+            : tabs[0].id;
+
+        return { tabs, activeTabId };
+    } catch (error) {
+        console.warn('Failed to load schedule tabs from localStorage:', error);
+        return null;
+    }
+};
+
+export const hasSavedLocalSchedule = () => {
+    try {
+        return Object.values(STORAGE_KEYS).some(key => localStorage.getItem(key) !== null);
+    } catch {
+        return false;
+    }
+};
+
+// Serialize saved tab snapshots (not unsaved working copies) for persistence.
+export const serializeSavedTabs = (tabs, activeTabId) => {
+    if (!Array.isArray(tabs) || tabs.length === 0) return null;
+
+    const storedTabs = tabs.map((tab, index) => ({
+        id: tab.id || `stored-tab-${index}`,
+        title: tab.title || DEFAULT_SCHEDULE_TITLE,
+        groups: Array.isArray(tab.groups) ? tab.groups : [],
+        spacers: Array.isArray(tab.spacers) ? tab.spacers : [],
+        overlap: tab.overlap === true,
+    }));
+
+    const resolvedActiveTabId = storedTabs.some(tab => tab.id === activeTabId)
+        ? activeTabId
+        : storedTabs[0].id;
+
+    return JSON.stringify({
+        tabs: storedTabs,
+        activeTabId: resolvedActiveTabId,
+    });
 };
 
 // Stable serialization used to decide whether the current schedule differs
